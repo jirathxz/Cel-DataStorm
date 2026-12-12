@@ -1,0 +1,180 @@
+/* ==========================================================================
+   LIB-DataStorm · Design Tokens
+   Theme : shadcn-inspired · Modern Dark · Borderless
+   Font  : Kanit
+   ========================================================================== */
+@import url("https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,300;1,400;1,500&display=swap");
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* ---- Typography ---------------------------------------------------- */
+  --ds-font-sans: "Kanit", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ds-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  --ds-text-xs: 0.75rem;
+  --ds-text-sm: 0.8125rem;
+  --ds-text-base: 0.9375rem;
+  --ds-text-lg: 1.0625rem;
+  --ds-text-xl: 1.25rem;
+  --ds-text-2xl: clamp(1.375rem, 1.15rem + 1vw, 1.5rem);
+  --ds-text-3xl: clamp(1.5rem, 1.2rem + 1.6vw, 1.875rem);
+  --ds-text-4xl: clamp(1.75rem, 1.3rem + 2.4vw, 2.25rem);
+  --ds-text-5xl: clamp(2rem, 1.4rem + 3.2vw, 2.75rem);
+  --ds-leading-tight: 1.25;
+  --ds-leading-normal: 1.55;
+
+  /* ---- Spacing scale ------------------------------------------------- */
+  --ds-space-1: 0.25rem;
+  --ds-space-2: 0.5rem;
+  --ds-space-3: 0.75rem;
+  --ds-space-4: 1rem;
+  --ds-space-5: 1.25rem;
+  --ds-space-6: 1.5rem;
+  --ds-space-8: 2rem;
+  --ds-space-10: 2.5rem;
+  --ds-space-12: 3rem;
+  --ds-space-16: 4rem;
+
+  /* ---- Icon sizes ---------------------------------------------------- */
+  --ds-icon-sm: 0.875rem;
+  --ds-icon-md: 1rem;
+  --ds-icon-lg: 1.25rem;
+  --ds-icon-xl: 1.5rem;
+
+  /* ---- Radii --------------------------------------------------------- */
+  --ds-radius: 0.75rem;
+  --ds-radius-sm: calc(var(--ds-radius) - 0.25rem);
+  --ds-radius-md: var(--ds-radius);
+  --ds-radius-lg: calc(var(--ds-radius) + 0.25rem);
+  --ds-radius-xl: calc(var(--ds-radius) + 0.75rem);
+  --ds-radius-full: 9999px;
+
+  /* ---- Core palette (borderless: surfaces carry the separation) ------ */
+  --ds-background: hsl(240 10% 4%);
+  --ds-foreground: hsl(0 0% 98%);
+  --ds-muted: hsl(240 5% 12%);
+  --ds-muted-foreground: hsl(240 5% 64%);
+
+  --ds-surface-1: hsl(240 8% 6.5%);
+  --ds-surface-2: hsl(240 6% 10%);
+  --ds-surface-3: hsl(240 5% 14%);
+  --ds-surface-4: hsl(240 5% 18%);
+  --ds-overlay: hsl(240 12% 3% / 0.72);
+
+  --ds-primary: hsl(0 0% 98%);
+  --ds-primary-foreground: hsl(240 6% 10%);
+  --ds-secondary: hsl(240 5% 14%);
+  --ds-secondary-foreground: hsl(0 0% 98%);
+  --ds-accent: hsl(240 5% 16%);
+  --ds-accent-foreground: hsl(0 0% 98%);
+
+  --ds-destructive: hsl(0 72% 51%);
+  --ds-destructive-foreground: hsl(0 0% 98%);
+  --ds-success: hsl(142 71% 45%);
+  --ds-success-foreground: hsl(0 0% 98%);
+  --ds-warning: hsl(38 92% 50%);
+  --ds-warning-foreground: hsl(240 6% 10%);
+  --ds-info: hsl(217 91% 60%);
+  --ds-info-foreground: hsl(0 0% 98%);
+
+  --ds-link: hsl(217 91% 68%);
+
+  /* Borderless: borders are intentionally near-invisible. */
+  --ds-border: hsl(240 5% 15%);
+  --ds-border-strong: hsl(240 5% 24%);
+  --ds-input: hsl(240 5% 15%);
+  --ds-ring: hsl(240 5% 70%);
+
+  /* ---- Elevation: FLAT — no shadows --------------------------------- */
+  --ds-elevation-0: none;
+  --ds-elevation-1: none;
+  --ds-elevation-2: none;
+  --ds-elevation-3: none;
+  --ds-elevation-4: none;
+  /* Back-compat aliases (kept for API stability; always none) */
+  --ds-shadow-sm: none;
+  --ds-shadow: none;
+  --ds-shadow-lg: none;
+
+  /* ---- Focus ring (outline-based, not a shadow) --------------------- */
+  --ds-focus-ring: 2px solid var(--ds-ring);
+  --ds-focus-offset: 2px;
+
+  /* ---- Data-viz palette --------------------------------------------- */
+  --ds-chart-1: hsl(217 91% 62%);
+  --ds-chart-2: hsl(158 76% 45%);
+  --ds-chart-3: hsl(38 92% 55%);
+  --ds-chart-4: hsl(280 65% 68%);
+  --ds-chart-5: hsl(0 72% 62%);
+  --ds-chart-6: hsl(190 90% 55%);
+  --ds-chart-7: hsl(330 80% 65%);
+  --ds-chart-8: hsl(90 60% 55%);
+  --ds-chart-grid: color-mix(in srgb, var(--ds-foreground) 10%, transparent);
+  --ds-chart-axis: color-mix(in srgb, var(--ds-foreground) 20%, transparent);
+
+  /* ---- Spreadsheet -------------------------------------------------- */
+  --ds-sheet-accent: var(--ds-chart-1);
+  --ds-sheet-max-height: 62vh;
+
+  /* ---- Motion -------------------------------------------------------- */
+  --ds-transition: 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-transition-slow: 280ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---- Layout -------------------------------------------------------- */
+  --ds-container: 1200px;
+  --ds-gutter: clamp(1rem, 4vw, 1.5rem);
+  --ds-safe-top: env(safe-area-inset-top, 0px);
+  --ds-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ds-safe-left: env(safe-area-inset-left, 0px);
+  --ds-safe-right: env(safe-area-inset-right, 0px);
+  /* Breakpoints (reference values; consumed inside media queries):
+     sm 480px · md 768px · lg 1024px · xl 1280px */
+  --ds-bp-sm: 480px;
+  --ds-bp-md: 768px;
+  --ds-bp-lg: 1024px;
+  --ds-bp-xl: 1280px;
+  --ds-z-dropdown: 40;
+  --ds-z-sticky: 50;
+  --ds-z-modal: 60;
+  --ds-z-toast: 70;
+  --ds-z-tooltip: 80;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --ds-background: hsl(0 0% 100%);
+  --ds-foreground: hsl(240 10% 6%);
+  --ds-muted: hsl(240 5% 96%);
+  --ds-muted-foreground: hsl(240 4% 46%);
+
+  --ds-surface-1: hsl(0 0% 100%);
+  --ds-surface-2: hsl(240 8% 97%);
+  --ds-surface-3: hsl(240 6% 94%);
+  --ds-surface-4: hsl(240 6% 91%);
+  --ds-overlay: hsl(240 10% 6% / 0.42);
+
+  --ds-primary: hsl(240 6% 10%);
+  --ds-primary-foreground: hsl(0 0% 98%);
+  --ds-secondary: hsl(240 6% 94%);
+  --ds-secondary-foreground: hsl(240 6% 12%);
+  --ds-accent: hsl(240 6% 92%);
+  --ds-accent-foreground: hsl(240 6% 12%);
+
+  --ds-success: hsl(142 71% 40%);
+  --ds-info: hsl(217 91% 50%);
+
+  --ds-link: hsl(217 91% 45%);
+
+  --ds-border: hsl(240 6% 90%);
+  --ds-border-strong: hsl(240 6% 82%);
+  --ds-input: hsl(240 6% 90%);
+  --ds-ring: hsl(240 5% 60%);
+
+  --ds-chart-grid: color-mix(in srgb, var(--ds-foreground) 8%, transparent);
+  --ds-chart-axis: color-mix(in srgb, var(--ds-foreground) 16%, transparent);
+}

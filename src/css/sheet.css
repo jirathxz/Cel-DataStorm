@@ -1,0 +1,164 @@
+/* ==========================================================================
+   LIB-DataStorm · sheet (Excel-like grid)
+   Flat — no shadows. Selection uses an accent outline.
+   ========================================================================== */
+
+.ds-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+  font-size: var(--ds-text-sm);
+  background: var(--ds-surface-2);
+  border-radius: var(--ds-radius-lg);
+}
+
+/* formula bar */
+.ds-sheet__formula {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--ds-surface-3);
+}
+.ds-sheet__ref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.25rem;
+  height: 1.75rem;
+  padding-inline: 0.5rem;
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: var(--ds-foreground);
+  background: var(--ds-surface-4);
+  border-radius: var(--ds-radius-sm);
+}
+.ds-sheet__fx {
+  font-style: italic;
+  font-weight: 600;
+  color: var(--ds-muted-foreground);
+  padding-inline: 0.15rem;
+}
+.ds-sheet__formula-input {
+  flex: 1;
+  min-width: 0;
+  height: 1.9rem;
+  padding-inline: 0.6rem;
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-sm);
+  color: var(--ds-foreground);
+  background: var(--ds-surface-1);
+  border: 0;
+  border-radius: var(--ds-radius-sm);
+  outline: 1.5px solid transparent;
+  outline-offset: -1.5px;
+}
+.ds-sheet__formula-input:focus { outline-color: var(--ds-sheet-accent); }
+
+/* viewport / table */
+.ds-sheet__viewport {
+  max-height: var(--ds-sheet-max-height);
+  overflow: auto;
+  background: var(--ds-surface-1);
+}
+.ds-sheet__viewport:focus-visible { outline: var(--ds-focus-ring); outline-offset: -2px; }
+
+.ds-sheet__table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+}
+.ds-sheet__table th,
+.ds-sheet__table td {
+  border-right: 1px solid var(--ds-border);
+  border-bottom: 1px solid var(--ds-border);
+  height: 2rem;
+  padding: 0 0.5rem;
+  white-space: nowrap;
+  text-align: left;
+  font-weight: 400;
+}
+
+/* axis headers */
+.ds-sheet__colhead,
+.ds-sheet__rowhead,
+.ds-sheet__corner {
+  position: sticky;
+  background: var(--ds-surface-3);
+  color: var(--ds-muted-foreground);
+  font-size: var(--ds-text-xs);
+  font-weight: 500;
+  text-align: center;
+  user-select: none;
+}
+.ds-sheet__colhead { top: 0; z-index: 2; min-width: 5.5rem; }
+.ds-sheet__rowhead { left: 0; z-index: 2; min-width: 2.75rem; width: 2.75rem; }
+.ds-sheet__corner { left: 0; top: 0; z-index: 3; }
+
+/* cells */
+.ds-sheet__cell {
+  position: relative;
+  min-width: 5.5rem;
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ds-foreground);
+  background: var(--ds-surface-1);
+  cursor: cell;
+}
+.ds-sheet__cell-inner { overflow: hidden; text-overflow: ellipsis; }
+.ds-sheet__cell.is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.ds-sheet__cell.is-error { color: var(--ds-destructive); }
+.ds-sheet__cell.is-selected { background: color-mix(in srgb, var(--ds-sheet-accent) 15%, var(--ds-surface-1)); }
+.ds-sheet__cell.is-active {
+  outline: 2px solid var(--ds-sheet-accent);
+  outline-offset: -2px;
+  z-index: 1;
+}
+.ds-sheet__cell.is-formula .ds-sheet__cell-inner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-top: 0.4rem solid var(--ds-sheet-accent);
+  border-left: 0.4rem solid transparent;
+  opacity: 0.7;
+}
+
+/* editor */
+.ds-sheet__cell.is-editing { z-index: 2; }
+.ds-sheet__cell.is-editing .ds-sheet__cell-inner { visibility: hidden; }
+.ds-sheet__editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.5rem;
+  font: inherit;
+  color: var(--ds-foreground);
+  background: var(--ds-surface-1);
+  border: 0;
+  outline: 2px solid var(--ds-sheet-accent);
+  outline-offset: -2px;
+}
+
+/* status bar */
+.ds-sheet__status {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.4rem 0.75rem;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted-foreground);
+  background: var(--ds-surface-3);
+  flex-wrap: wrap;
+}
+.ds-sheet__status-ref { font-weight: 600; color: var(--ds-foreground); }
+.ds-sheet__stats { font-variant-numeric: tabular-nums; white-space: pre; overflow-x: auto; }
+
+@media (max-width: 479px) {
+  .ds-sheet__viewport { max-height: 70vh; }
+  .ds-sheet__fx { display: none; }
+}

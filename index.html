@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LIB-DataStorm · Showcase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="dist/datastorm.css?v=1.0.1">
+  <script src="dist/datastorm.js?v=1.0.1" defer></script>
+</head>
+<body>
+  <header class="ds-container ds-flex ds-items-center ds-justify-between ds-gap-3"
+          style="padding-block:1rem;position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--ds-background) 85%,transparent);backdrop-filter:blur(8px)">
+    <div class="ds-row ds-gap-2">
+      <span class="ds-avatar ds-avatar--square" style="background:var(--ds-primary);color:var(--ds-primary-foreground);font-weight:700">D</span>
+      <strong class="ds-text-lg">DataStorm</strong>
+      <span class="ds-badge ds-badge--soft">v1.0.0</span>
+    </div>
+    <div class="ds-row ds-gap-2">
+      <a class="ds-btn ds-btn--ghost ds-btn--sm ds-sm-hidden" href="#components">Components</a>
+      <button class="ds-btn ds-btn--ghost ds-btn--icon ds-theme-toggle" type="button"
+              data-ds-toggle="theme" aria-label="Toggle theme" aria-pressed="false">
+        <svg class="ds-icon ds-icon--lg ds-icon-sun" aria-hidden="true"><use href="#ds-i-sun"></use></svg>
+        <svg class="ds-icon ds-icon--lg ds-icon-moon" aria-hidden="true"><use href="#ds-i-moon"></use></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="ds-container ds-stack" style="gap:3rem;padding-block:2rem 5rem">
+
+    <!-- Hero -->
+    <section class="ds-stack ds-text-center ds-mx-auto" style="max-width:46rem;gap:1rem">
+      <span class="ds-eyebrow ds-mx-auto">shadcn-inspired · dark · borderless</span>
+      <h1 class="ds-display">A tiny UI framework for <span class="ds-text-muted">HTML · CSS · JS · PHP</span></h1>
+      <p class="ds-lead">Dependency-free components with Kanit typography, surface-based depth, stroke icons and a dark-first token system that adapts to any screen.</p>
+      <div class="ds-cluster ds-justify-center ds-sm-stack">
+        <button class="ds-btn ds-btn--primary ds-btn--lg" onclick="DataStorm.toast.success('Welcome aboard!',{title:'DataStorm'})">
+          <svg class="ds-icon" aria-hidden="true"><use href="#ds-i-play"></use></svg> Try a toast
+        </button>
+        <a class="ds-btn ds-btn--outline ds-btn--lg" href="php/example.php">
+          <svg class="ds-icon" aria-hidden="true"><use href="#ds-i-file"></use></svg> PHP example
+        </a>
+      </div>
+    </section>
+
+    <!-- Buttons -->
+    <section class="ds-stack">
+      <div class="ds-section-header">
+        <span class="ds-eyebrow">Components</span>
+        <h2 class="ds-section-title">Buttons</h2>
+        <p class="ds-section-desc">7 variants · 4 sizes · icon support</p>
+      </div>
+      <div class="ds-card ds-stack">
+        <div class="ds-cluster">
+          <button class="ds-btn ds-btn--primary">Primary</button>
+          <button class="ds-btn">Secondary</button>
+          <button class="ds-btn ds-btn--outline">Outline</button>
+          <button class="ds-btn ds-btn--ghost">Ghost</button>
+          <button class="ds-btn ds-btn--destructive">Destructive</button>
+          <button class="ds-btn ds-btn--success">Success</button>
+          <button class="ds-btn ds-btn--link">Link</button>
+        </div>
+        <div class="ds-cluster">
+          <button class="ds-btn ds-btn--primary ds-btn--sm">Small</button>
+          <button class="ds-btn ds-btn--primary">Default</button>
+          <button class="ds-btn ds-btn--primary ds-btn--lg">Large</button>
+          <button class="ds-btn ds-btn--outline ds-btn--icon" aria-label="Star"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-star"></use></svg></button>
+          <button class="ds-btn ds-btn--outline"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-download"></use></svg> Download</button>
+          <button class="ds-btn ds-btn--primary" disabled>Disabled</button>
+          <span class="ds-btn ds-btn--secondary"><span class="ds-spinner"></span> Loading</span>
+        </div>
+        <button class="ds-btn ds-btn--primary ds-btn--block" style="max-width:20rem">Block button</button>
+      </div>
+    </section>
+
+    <!-- Badges -->
+    <section class="ds-stack">
+      <div class="ds-section-header">
+        <span class="ds-eyebrow">Components</span>
+        <h2 class="ds-section-title">Badges</h2>
+      </div>
+      <div class="ds-card ds-cluster">
+        <span class="ds-badge">Default</span>
+        <span class="ds-badge ds-badge--primary">Primary</span>
+        <span class="ds-badge ds-badge--success"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-check"></use></svg> Success</span>
+        <span class="ds-badge ds-badge--warning"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-alert-triangle"></use></svg> Warning</span>
+        <span class="ds-badge ds-badge--destructive">Destructive</span>
+        <span class="ds-badge ds-badge--info">Info</span>
+        <span class="ds-badge ds-badge--soft">Soft</span>
+        <span class="ds-badge ds-badge--outline">Outline</span>
+      </div>
+    </section>
+
+    <!-- Cards -->
+    <section class="ds-stack">
+      <div class="ds-section-header">
+        <span class="ds-eyebrow">Layout</span>
+        <h2 class="ds-section-title">Cards</h2>
+        <p class="ds-section-desc">Borderless surfaces + elevation, auto-responsive grid</p>
+      </div>
+      <div class="ds-card-grid">
+        <article class="ds-card">
+          <div class="ds-card__header">
+            <div class="ds-card__title ds-row ds-gap-2"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-folder"></use></svg> Surface card</div>
+            <div class="ds-card__description">Separation via surfaces, not borders.</div>
+          </div>
+          <div class="ds-card__content">Borderless by design — depth comes from layered backgrounds.</div>
+          <div class="ds-card__footer">
+            <button class="ds-btn ds-btn--primary ds-btn--sm"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-check"></use></svg> Action</button>
+            <button class="ds-btn ds-btn--ghost ds-btn--sm">Cancel</button>
+          </div>
+        </article>
+        <article class="ds-card ds-card--elevated ds-card--interactive">
+          <div class="ds-card__header">
+            <div class="ds-card__title ds-row ds-gap-2"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-star"></use></svg> Elevated · interactive</div>
+            <div class="ds-card__description">Hover to lift the surface.</div>
+          </div>
+          <div class="ds-card__content">Elevation replaces outlines for interactive cards.</div>
+        </article>
+        <article class="ds-card">
+          <div class="ds-card__header">
+            <div class="ds-card__title ds-row ds-gap-2"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-refresh"></use></svg> Progress</div>
+          </div>
+          <div class="ds-card__content ds-stack" style="gap:0.75rem">
+            <div class="ds-progress"><div class="ds-progress__bar" style="width:72%"></div></div>
+            <div class="ds-progress ds-progress--success"><div class="ds-progress__bar" style="width:45%"></div></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Alerts -->
+    <section class="ds-stack">
+      <div class="ds-section-header">
+        <span class="ds-eyebrow">Feedback</span>
+        <h2 class="ds-section-title">Alerts</h2>
+      </div>
+      <div class="ds-stack">
+        <div class="ds-alert"><svg class="ds-icon ds-icon--lg ds-alert__icon" aria-hidden="true"><use href="#ds-i-info"></use></svg><div><div class="ds-alert__title">Heads up</div><div class="ds-alert__body">A neutral informational alert.</div></div></div>
+        <div class="ds-alert ds-alert--success"><svg class="ds-icon ds-icon--lg ds-alert__icon" aria-hidden="true"><use href="#ds-i-check-circle"></use></svg><div><div class="ds-alert__title">Saved</div><div class="ds-alert__body">Your changes have been stored.</div></div></div>
+        <div class="ds-alert ds-alert--warning"><svg class="ds-icon ds-icon--lg ds-alert__icon" aria-hidden="true"><use href="#ds-i-alert-triangle"></use></svg><div><div class="ds-alert__title">Quota almost full</div><div class="ds-alert__body">You are nearing your storage limit.</div></div></div>
+        <div class="ds-alert ds-alert--destructive"><svg class="ds-icon ds-icon--lg ds-alert__icon" aria-hidden="true"><use href="#ds-i-x-circle"></use></svg><div><div class="ds-alert__title">Upload failed</div><div class="ds-alert__body">The file exceeds the maximum size.</div></div></div>
+      </div>
+    </section>
+
+    <!-- Forms -->
+    <section class="ds-stack" id="components">
+      <div class="ds-section-header">
+        <span class="ds-eyebrow">Components</span>
+        <h2 class="ds-section-title">Form controls</h2>
+        <p class="ds-section-desc">Collapses to one column below 768px</p>
+      </div>
+      <div class="ds-card">
+        <div class="ds-grid ds-grid-cols-2" style="gap:1rem">
+          <div class="ds-field">
+            <label class="ds-label" for="f-name">Name</label>
+            <input class="ds-input" id="f-name" placeholder="Ada Lovelace">
+            <span class="ds-hint">Your display name.</span>
+          </div>
+          <div class="ds-field">
+            <label class="ds-label" for="f-email">Email</label>
+            <input class="ds-input" id="f-email" type="email" placeholder="you@example.com" aria-invalid="true">
+            <span class="ds-error-text">Please enter a valid email.</span>
+          </div>
+          <div class="ds-field">
+            <label class="ds-label" for="f-plan">Plan</label>
+            <select class="ds-select" id="f-plan">
+              <option>Basic</option><option selected>Pro</option><option>Team</option>
+            </select>
+          </div>
+          <div class="ds-field">
+            <label class="ds-label" for="f-search">Search</label>
+            <div class="ds-input-group">
+              <input class="ds-input" id="f-search" placeholder="Search docs…">
+              <button class="ds-btn ds-btn--primary" type="button" aria-label="Search"
+                      onclick="var q=document.getElementById('f-search').value; DataStorm.toast.info(q?('Searching for: '+q):'Type something to search',{title:'Search'})"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-search"></use></svg></button>
+            </div>
+          </div>
+          <div class="ds-field" style="grid-column:1/-1">
+            <label class="ds-label" for="f-bio">Bio</label>
+            <textarea class="ds-textarea" id="f-bio" placeholder="Tell us about yourself…"></textarea>
+          </div>
+        </div>
+        <div class="ds-cluster ds-mt-4">
+          <label class="ds-check"><input type="checkbox" class="ds-checkbox" checked> Remember me</label>
+          <label class="ds-check"><input type="checkbox" class="ds-checkbox"> Subscribe</label>
+          <label class="ds-check"><input type="radio" name="r" class="ds-radio" checked> Option A</label>
+          <label class="ds-check"><input type="radio" name="r" class="ds-radio"> Option B</label>
+          <label class="ds-check"><input type="checkbox" class="ds-switch" checked> Notifications</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <section class="ds-stack">
+      <div class="ds-section-header"><span class="ds-eyebrow">Components</span><h2 class="ds-section-title">Tabs</h2></div>
+      <div class="ds-card" data-ds="tabs">
+        <div class="ds-tabs__list" role="tablist" style="max-width:100%;overflow-x:auto">
+          <button class="ds-tab is-active" data-tab="overview" role="tab">Overview</button>
+          <button class="ds-tab" data-tab="usage" role="tab">Usage</button>
+          <button class="ds-tab" data-tab="api" role="tab">API</button>
+        </div>
+        <div class="ds-tabs__panel is-active" data-tab-panel="overview"><p class="ds-text-muted">A borderless, dark, shadcn-flavoured component set.</p></div>
+        <div class="ds-tabs__panel" data-tab-panel="usage"><p class="ds-text-muted">Add <code>data-ds="tabs"</code> and toggle panels with <code>data-tab</code>.</p></div>
+        <div class="ds-tabs__panel" data-tab-panel="api"><p class="ds-text-muted"><code>DataStorm.init(root)</code> boots nested components.</p></div>
+      </div>
+    </section>
+
+    <!-- Overlays -->
+    <section class="ds-stack">
+      <div class="ds-section-header"><span class="ds-eyebrow">Components</span><h2 class="ds-section-title">Overlays &amp; disclosure</h2></div>
+      <div class="ds-grid ds-grid-cols-2" style="gap:1rem">
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Dialog</div>
+          <div class="ds-card__content">Bottom-sheet on phones, centered on desktop.</div>
+          <button class="ds-btn ds-btn--primary" data-ds-toggle="dialog" data-ds-target="#demo-dialog">
+            <svg class="ds-icon" aria-hidden="true"><use href="#ds-i-external-link"></use></svg> Open dialog
+          </button>
+        </div>
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Dropdown</div>
+          <div class="ds-card__content">Click the trigger to reveal the menu.</div>
+          <div class="ds-dropdown" data-ds="dropdown">
+            <button class="ds-btn ds-btn--outline ds-dropdown__trigger" aria-expanded="false">Options <svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-chevron-down"></use></svg></button>
+            <div class="ds-dropdown__menu" role="menu">
+              <div class="ds-dropdown__label">Actions</div>
+              <button class="ds-dropdown__item" role="menuitem"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-edit"></use></svg> Edit</button>
+              <button class="ds-dropdown__item" role="menuitem"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-copy"></use></svg> Duplicate</button>
+              <button class="ds-dropdown__item" data-ds-copy="https://example.com" role="menuitem"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-link"></use></svg> Copy link</button>
+              <div class="ds-dropdown__separator"></div>
+              <button class="ds-dropdown__item ds-dropdown__item--danger" role="menuitem"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-trash"></use></svg> Delete</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ds-card">
+        <div class="ds-card__title ds-mb-4">Accordion</div>
+        <div class="ds-accordion" data-ds="accordion" data-single="true">
+          <div class="ds-accordion__item is-open">
+            <button class="ds-accordion__trigger">What is DataStorm?<svg class="ds-icon ds-accordion__icon" aria-hidden="true"><use href="#ds-i-chevron-down"></use></svg></button>
+            <div class="ds-accordion__panel"><div class="ds-accordion__content">A dependency-free UI framework for HTML, CSS, JS and PHP.</div></div>
+          </div>
+          <div class="ds-accordion__item">
+            <button class="ds-accordion__trigger">Is it responsive?<svg class="ds-icon ds-accordion__icon" aria-hidden="true"><use href="#ds-i-chevron-down"></use></svg></button>
+            <div class="ds-accordion__panel"><div class="ds-accordion__content">Yes — grids collapse and dialogs become bottom sheets on phones.</div></div>
+          </div>
+          <div class="ds-accordion__item">
+            <button class="ds-accordion__trigger">Which font?<svg class="ds-icon ds-accordion__icon" aria-hidden="true"><use href="#ds-i-chevron-down"></use></svg></button>
+            <div class="ds-accordion__panel"><div class="ds-accordion__content">Kanit, loaded from Google Fonts.</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Table -->
+    <section class="ds-stack">
+      <div class="ds-section-header"><span class="ds-eyebrow">Data</span><h2 class="ds-section-title">Table</h2><p class="ds-section-desc">Scrolls horizontally on small screens</p></div>
+      <div class="ds-card" style="padding:0.5rem">
+        <div class="ds-table-wrap">
+          <table class="ds-table">
+            <thead><tr><th>Name</th><th>Status</th><th class="ds-sm-hidden">Role</th><th style="text-align:right">Action</th></tr></thead>
+            <tbody>
+              <tr><td>Ada Lovelace</td><td><span class="ds-badge ds-badge--success">Active</span></td><td class="ds-text-muted ds-sm-hidden">Admin</td><td style="text-align:right"><button class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon" aria-label="Edit"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-edit"></use></svg></button></td></tr>
+              <tr><td>Alan Turing</td><td><span class="ds-badge ds-badge--warning">Pending</span></td><td class="ds-text-muted ds-sm-hidden">Member</td><td style="text-align:right"><button class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon" aria-label="Edit"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-edit"></use></svg></button></td></tr>
+              <tr><td>Grace Hopper</td><td><span class="ds-badge ds-badge--info">Invited</span></td><td class="ds-text-muted ds-sm-hidden">Guest</td><td style="text-align:right"><button class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon" aria-label="Edit"><svg class="ds-icon" aria-hidden="true"><use href="#ds-i-edit"></use></svg></button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Misc -->
+    <section class="ds-stack">
+      <div class="ds-section-header"><span class="ds-eyebrow">More</span><h2 class="ds-section-title">Misc</h2></div>
+      <div class="ds-grid ds-grid-cols-2" style="gap:1rem">
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Avatars &amp; tooltips</div>
+          <div class="ds-cluster">
+            <span class="ds-avatar-group">
+              <span class="ds-avatar">A</span>
+              <span class="ds-avatar">B</span>
+              <span class="ds-avatar">C</span>
+              <span class="ds-avatar ds-avatar--sm ds-text-muted">+5</span>
+            </span>
+            <button class="ds-btn ds-btn--outline ds-btn--sm" data-ds-tooltip="I am a tooltip">Hover me</button>
+            <span class="ds-kbd">Ctrl</span><span class="ds-kbd">K</span>
+          </div>
+        </div>
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Toasts</div>
+          <div class="ds-cluster">
+            <button class="ds-btn ds-btn--success ds-btn--sm" onclick="DataStorm.toast.success('Saved successfully',{title:'Success'})">Success</button>
+            <button class="ds-btn ds-btn--destructive ds-btn--sm" onclick="DataStorm.toast.error('Something went wrong',{title:'Error'})">Error</button>
+            <button class="ds-btn ds-btn--sm" onclick="DataStorm.toast.info('New update available',{title:'Info'})">Info</button>
+          </div>
+        </div>
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Skeleton &amp; spinner</div>
+          <div class="ds-stack" style="gap:0.5rem">
+            <div class="ds-skeleton" style="height:1rem;width:70%"></div>
+            <div class="ds-skeleton" style="height:1rem;width:50%"></div>
+            <div class="ds-skeleton" style="height:1rem;width:60%"></div>
+          </div>
+          <span class="ds-spinner ds-text-muted"></span>
+        </div>
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Breadcrumb &amp; pagination</div>
+          <nav class="ds-breadcrumb">
+            <a href="#"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-home"></use></svg> Home</a>
+            <svg class="ds-icon ds-icon--sm ds-breadcrumb__separator" aria-hidden="true"><use href="#ds-i-chevron-right"></use></svg>
+            <a href="#">Library</a>
+            <svg class="ds-icon ds-icon--sm ds-breadcrumb__separator" aria-hidden="true"><use href="#ds-i-chevron-right"></use></svg>
+            <span class="ds-breadcrumb__current">DataStorm</span>
+          </nav>
+          <div class="ds-pagination">
+            <button class="ds-pagination__item" disabled aria-label="Previous"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-chevron-left"></use></svg></button>
+            <button class="ds-pagination__item is-active">1</button>
+            <button class="ds-pagination__item">2</button>
+            <button class="ds-pagination__item">3</button>
+            <button class="ds-pagination__item" aria-label="Next"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-chevron-right"></use></svg></button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Data analysis & presentation -->
+    <section class="ds-stack" id="data">
+      <div class="ds-section-header">
+        <span class="ds-eyebrow">Analytics</span>
+        <h2 class="ds-section-title">Data analysis &amp; dashboard</h2>
+        <p class="ds-section-desc">KPI stats, bars, lines, donut, ranking and gauge — flat, no shadows</p>
+      </div>
+
+      <!-- KPI row -->
+      <div class="ds-kpi-grid">
+        <div class="ds-card"><div class="ds-stat">
+          <div class="ds-stat__top"><span class="ds-stat__label">Revenue</span><span class="ds-stat__icon"><svg class="ds-icon ds-icon--lg" aria-hidden="true"><use href="#ds-i-arrow-up-right"></use></svg></span></div>
+          <div class="ds-stat__value">$48.2k</div>
+          <div class="ds-stat__row">
+            <span class="ds-stat__trend ds-stat__trend--up"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-arrow-up-right"></use></svg> +12.5%</span>
+            <div class="ds-stat__spark" data-ds="chart" data-chart-type="sparkline" data-chart='[12,18,15,22,20,26,24,31,29,35]'></div>
+          </div>
+        </div></div>
+        <div class="ds-card"><div class="ds-stat">
+          <div class="ds-stat__top"><span class="ds-stat__label">Users</span><span class="ds-stat__icon"><svg class="ds-icon ds-icon--lg" aria-hidden="true"><use href="#ds-i-users"></use></svg></span></div>
+          <div class="ds-stat__value">8,420</div>
+          <div class="ds-stat__row">
+            <span class="ds-stat__trend ds-stat__trend--up"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-arrow-up-right"></use></svg> +3.2%</span>
+            <div class="ds-stat__spark" data-ds="chart" data-chart-type="sparkline" data-chart-options='{"color":"var(--ds-chart-2)"}' data-chart='[30,28,33,31,36,34,38,41,40,44]'></div>
+          </div>
+        </div></div>
+        <div class="ds-card"><div class="ds-stat">
+          <div class="ds-stat__top"><span class="ds-stat__label">Orders</span><span class="ds-stat__icon"><svg class="ds-icon ds-icon--lg" aria-hidden="true"><use href="#ds-i-folder"></use></svg></span></div>
+          <div class="ds-stat__value">1,204</div>
+          <div class="ds-stat__row">
+            <span class="ds-stat__trend ds-stat__trend--down"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-arrow-right"></use></svg> -1.8%</span>
+            <div class="ds-stat__spark" data-ds="chart" data-chart-type="sparkline" data-chart-options='{"color":"var(--ds-chart-5)"}' data-chart='[40,38,41,37,35,36,33,34,31,30]'></div>
+          </div>
+        </div></div>
+        <div class="ds-card"><div class="ds-stat">
+          <div class="ds-stat__top"><span class="ds-stat__label">Conversion</span><span class="ds-stat__icon"><svg class="ds-icon ds-icon--lg" aria-hidden="true"><use href="#ds-i-check-circle"></use></svg></span></div>
+          <div class="ds-stat__value">4.7%</div>
+          <div class="ds-stat__row">
+            <span class="ds-stat__trend ds-stat__trend--flat">0.0%</span>
+            <div class="ds-stat__spark" data-ds="chart" data-chart-type="sparkline" data-chart-options='{"color":"var(--ds-chart-4)"}' data-chart='[20,22,21,23,22,22,24,23,22,23]'></div>
+          </div>
+        </div></div>
+      </div>
+
+      <!-- Charts -->
+      <div class="ds-dashboard--wide ds-grid" style="gap:1rem">
+        <div class="ds-card ds-chart-card">
+          <div class="ds-chart-card__head">
+            <div>
+              <div class="ds-chart-card__title">Monthly revenue</div>
+              <div class="ds-chart-card__desc">Jan – Aug · in thousands</div>
+            </div>
+            <span class="ds-badge ds-badge--success"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-arrow-up-right"></use></svg> +18%</span>
+          </div>
+          <div class="ds-chart" data-ds="chart" data-chart-type="bar" role="img" aria-label="Monthly revenue bar chart"
+               data-chart-options='{"showValues":true,"height":300}'
+               data-chart='[{"label":"Jan","value":28},{"label":"Feb","value":34},{"label":"Mar","value":31},{"label":"Apr","value":42},{"label":"May","value":38},{"label":"Jun","value":47},{"label":"Jul","value":52},{"label":"Aug","value":61}]'></div>
+        </div>
+
+        <div class="ds-card ds-chart-card">
+          <div class="ds-chart-card__head">
+            <div>
+              <div class="ds-chart-card__title">Visitors vs conversions</div>
+              <div class="ds-chart-card__desc">Last 8 weeks</div>
+            </div>
+            <div class="ds-legend">
+              <span class="ds-legend__item"><span class="ds-legend__swatch" style="background:var(--ds-chart-1)"></span> Visitors</span>
+              <span class="ds-legend__item"><span class="ds-legend__swatch" style="background:var(--ds-chart-3)"></span> Conversions</span>
+            </div>
+          </div>
+          <div class="ds-chart" data-ds="chart" data-chart-type="area" role="img" aria-label="Visitors versus conversions area chart"
+               data-chart-options='{"height":300,"showDots":false}'
+               data-chart='{"labels":["W1","W2","W3","W4","W5","W6","W7","W8"],"series":[{"name":"Visitors","values":[120,180,160,240,220,300,280,360]},{"name":"Conversions","values":[40,60,52,80,74,96,90,120]}]}'></div>
+        </div>
+
+        <div class="ds-card ds-chart-card">
+          <div class="ds-chart-card__head">
+            <div>
+              <div class="ds-chart-card__title">Traffic sources</div>
+              <div class="ds-chart-card__desc">Share of sessions</div>
+            </div>
+          </div>
+          <div class="ds-dashboard" style="grid-template-columns:1fr;gap:1rem;align-items:center">
+            <div class="ds-chart" data-ds="chart" data-chart-type="donut" role="img" aria-label="Traffic sources donut chart"
+                 data-chart-options='{"size":220,"thickness":28,"centerValue":"46.2k","centerLabel":"Sessions"}'
+                 data-chart='[{"label":"Organic","value":18500},{"label":"Direct","value":12000},{"label":"Referral","value":8200},{"label":"Social","value":4800},{"label":"Email","value":2700}]'></div>
+            <div class="ds-legend" style="flex-direction:column;gap:0.5rem">
+              <span class="ds-legend__item"><span class="ds-legend__swatch" style="background:var(--ds-chart-1)"></span> Organic · 40%</span>
+              <span class="ds-legend__item"><span class="ds-legend__swatch" style="background:var(--ds-chart-2)"></span> Direct · 26%</span>
+              <span class="ds-legend__item"><span class="ds-legend__swatch" style="background:var(--ds-chart-3)"></span> Referral · 18%</span>
+              <span class="ds-legend__item"><span class="ds-legend__swatch" style="background:var(--ds-chart-4)"></span> Social · 10%</span>
+              <span class="ds-legend__item"><span class="ds-legend__swatch" style="background:var(--ds-chart-5)"></span> Email · 6%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-card ds-chart-card">
+          <div class="ds-chart-card__head">
+            <div>
+              <div class="ds-chart-card__title">Top pages</div>
+              <div class="ds-chart-card__desc">Views this month</div>
+            </div>
+          </div>
+          <div class="ds-chart" data-ds="chart" data-chart-type="hbar" role="img" aria-label="Top pages horizontal bar chart"
+               data-chart-options='{"showValues":true,"height":260}'
+               data-chart='[{"label":"/docs","value":9200},{"label":"/pricing","value":7400},{"label":"/blog","value":5600},{"label":"/features","value":4100},{"label":"/about","value":2300}]'></div>
+        </div>
+
+        <div class="ds-card ds-chart-card">
+          <div class="ds-chart-card__head">
+            <div>
+              <div class="ds-chart-card__title">SLA uptime</div>
+              <div class="ds-chart-card__desc">Rolling 30 days</div>
+            </div>
+          </div>
+          <div class="ds-chart" style="max-width:15rem;margin-inline:auto" data-ds="chart" data-chart-type="gauge" role="img" aria-label="SLA uptime gauge"
+               data-chart-options='{"size":190,"label":"uptime"}'
+               data-chart='94'></div>
+        </div>
+
+        <div class="ds-card ds-chart-card">
+          <div class="ds-chart-card__head">
+            <div>
+              <div class="ds-chart-card__title">Signups trend</div>
+              <div class="ds-chart-card__desc">Daily, last 14 days</div>
+            </div>
+            <span class="ds-badge ds-badge--primary"><svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-users"></use></svg> New</span>
+          </div>
+          <div class="ds-chart" data-ds="chart" data-chart-type="line" role="img" aria-label="Signups line chart"
+               data-chart-options='{"height":260,"showAllLabels":false}'
+               data-chart='[18,22,20,26,24,30,28,34,31,38,36,42,40,48]'></div>
+        </div>
+      </div>
+    </section>
+    <!-- Spreadsheet -->
+    <section class="ds-stack" id="sheet">
+      <div class="ds-section-header">
+        <span class="ds-eyebrow">Tool</span>
+        <h2 class="ds-section-title">Spreadsheet &amp; functions</h2>
+        <p class="ds-section-desc">Editable grid with a live formula engine — click a cell, or type <code>=</code> to compute</p>
+      </div>
+
+      <div class="ds-card ds-stack" style="padding:0">
+        <div data-ds="sheet" aria-label="Budget spreadsheet"
+             data-sheet='{"cols":5,"rows":15,"data":[["Item","Qty","Price","Total"],["Widget",12,4.5,"=B2*C2"],["Gadget",8,9.99,"=B3*C3"],["Gizmo",5,19.5,"=B4*C4"],["Doohickey",20,2.25,"=B5*C5"],["","","",""],["Items","=COUNT(D2:D5)"],["Subtotal","=SUM(D2:D5)"],["Tax 10%","=ROUND(B8*0.1,2)"],["Total","=B8+B9"],["Average","=ROUND(AVERAGE(D2:D5),2)"],["Max","=MAX(D2:D5)"],["Status","=IF(B10>1000,\"Over budget\",\"Under budget\")"],["SUMIF >10","=SUMIF(B2:B5,\">10\",D2:D5)"]]}'></div>
+      </div>
+
+      <div class="ds-grid ds-grid-cols-2" style="gap:1rem">
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Keyboard</div>
+          <div class="ds-card__content ds-stack" style="gap:0.35rem">
+            <div><span class="ds-kbd">↑↓←→</span> move · <span class="ds-kbd">Shift</span>+arrow select range</div>
+            <div><span class="ds-kbd">Enter</span> / <span class="ds-kbd">F2</span> edit · <span class="ds-kbd">Esc</span> cancel</div>
+            <div>type to replace · <span class="ds-kbd">Delete</span> clear · <span class="ds-kbd">Tab</span> next</div>
+            <div><span class="ds-kbd">Ctrl</span>+<span class="ds-kbd">C</span>/<span class="ds-kbd">V</span> copy &amp; paste ranges (TSV)</div>
+          </div>
+        </div>
+        <div class="ds-card ds-stack">
+          <div class="ds-card__title">Functions</div>
+          <div class="ds-card__content ds-cluster" style="gap:0.4rem">
+            <span class="ds-badge ds-badge--soft">SUM</span>
+            <span class="ds-badge ds-badge--soft">AVERAGE</span>
+            <span class="ds-badge ds-badge--soft">COUNT</span>
+            <span class="ds-badge ds-badge--soft">COUNTA</span>
+            <span class="ds-badge ds-badge--soft">MIN</span>
+            <span class="ds-badge ds-badge--soft">MAX</span>
+            <span class="ds-badge ds-badge--soft">MEDIAN</span>
+            <span class="ds-badge ds-badge--soft">PRODUCT</span>
+            <span class="ds-badge ds-badge--soft">STDEV</span>
+            <span class="ds-badge ds-badge--soft">ROUND</span>
+            <span class="ds-badge ds-badge--soft">ABS</span>
+            <span class="ds-badge ds-badge--soft">SQRT</span>
+            <span class="ds-badge ds-badge--soft">POWER</span>
+            <span class="ds-badge ds-badge--soft">MOD</span>
+            <span class="ds-badge ds-badge--soft">IF</span>
+            <span class="ds-badge ds-badge--soft">IFERROR</span>
+            <span class="ds-badge ds-badge--soft">AND</span>
+            <span class="ds-badge ds-badge--soft">OR</span>
+            <span class="ds-badge ds-badge--soft">NOT</span>
+            <span class="ds-badge ds-badge--soft">CONCAT</span>
+            <span class="ds-badge ds-badge--soft">LEN</span>
+            <span class="ds-badge ds-badge--soft">UPPER</span>
+            <span class="ds-badge ds-badge--soft">LEFT</span>
+            <span class="ds-badge ds-badge--soft">SUMIF</span>
+            <span class="ds-badge ds-badge--soft">COUNTIF</span>
+            <span class="ds-badge ds-badge--soft">PI</span>
+            <span class="ds-badge ds-badge--soft">TODAY</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dialog -->
+  <div class="ds-dialog" id="demo-dialog" data-ds="dialog" role="dialog" aria-modal="true" aria-labelledby="demo-dialog-title">
+    <div class="ds-dialog__backdrop" data-ds-close></div>
+    <div class="ds-dialog__panel">
+      <button class="ds-dialog__close" data-ds-close aria-label="Close"><svg class="ds-icon ds-icon--lg" aria-hidden="true"><use href="#ds-i-x"></use></svg></button>
+      <div class="ds-dialog__header">
+        <div class="ds-dialog__title" id="demo-dialog-title">Delete project</div>
+        <div class="ds-dialog__description">This action cannot be undone.</div>
+      </div>
+      <p class="ds-text-muted ds-text-sm">Are you sure you want to permanently delete <strong>LIB-DataStorm</strong>?</p>
+      <div class="ds-dialog__footer ds-sm-stack">
+        <button class="ds-btn ds-btn--ghost" data-ds-close>Cancel</button>
+        <button class="ds-btn ds-btn--destructive" data-ds-close onclick="DataStorm.toast.error('Project deleted',{title:'Done'})">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="ds-container ds-text-muted ds-text-sm" style="padding-block:2rem;text-align:center">
+    LIB-DataStorm · shadcn-inspired · borderless dark UI · Kanit
+  </footer>
+</body>
+</html>
