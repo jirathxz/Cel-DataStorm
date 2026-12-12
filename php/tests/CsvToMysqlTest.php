@@ -128,6 +128,49 @@ try {
 }
 ok('ifExists=fail throws when table exists', $failThrew);
 
+/* --------------------------------------------- xlsx / ods / json / tsv */
+$ex = __DIR__ . '/../../examples';
+
+$xlsxPath = $ex . '/people.xlsx';
+$xp = (new CsvToMysql(null, ['table' => 'people']))->preview($xlsxPath);
+eq('xlsx format detected', $xp['format'], 'xlsx');
+eq('xlsx headers', $xp['headers'], ['name', 'age', 'joined', 'active']);
+eq('xlsx rows', $xp['rowsRead'], 2);
+eq('xlsx age INT', $xp['columns'][1]['type'], 'INT');
+eq('xlsx date decoded to DATE', $xp['columns'][2]['type'], 'DATE');
+ok('xlsx date value is Y-m-d', preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $xp['sample'][0][2]) === 1);
+eq('xlsx boolean decoded', $xp['sample'][0][3], 'TRUE');
+
+$odsPath = $ex . '/people.ods';
+$op = (new CsvToMysql(null, ['table' => 'people']))->preview($odsPath);
+eq('ods format detected', $op['format'], 'ods');
+eq('ods headers', $op['headers'], ['name', 'age']);
+eq('ods rows', $op['rowsRead'], 2);
+eq('ods numeric INT', $op['columns'][1]['type'], 'INT');
+
+$jsonPath = $ex . '/people.json';
+$jp = (new CsvToMysql(null, ['table' => 'people']))->preview($jsonPath);
+eq('json format detected', $jp['format'], 'json');
+eq('json rows', $jp['rowsRead'], 3);
+ok('json object keys become headers', in_array('balance', $jp['headers'], true));
+eq('json null age handled', $jp['sample'][2][1], '');
+
+$tsvPath = tempnam(sys_get_temp_dir(), 'ds') . '.tsv';
+file_put_contents($tsvPath, "a\tb\n1\t2\n");
+$tp = (new CsvToMysql(null, ['table' => 't']))->preview($tsvPath);
+eq('tsv headers', $tp['headers'], ['a', 'b']);
+eq('tsv rows', $tp['rowsRead'], 1);
+@unlink($tsvPath);
+
+$pdo3 = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$xres = (new CsvToMysql($pdo3, ['dialect' => 'sqlite', 'table' => 'people']))->import($xlsxPath);
+eq('xlsx import rows', $xres['rowsInserted'], 2);
+$xrow = $pdo3->query('SELECT name, age, joined, active FROM people ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+eq('xlsx import name', $xrow['name'], 'Ada Lovelace');
+eq('xlsx import age', (int) $xrow['age'], 36);
+ok('xlsx import date', preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $xrow['joined']) === 1);
+eq('xlsx import boolean', (int) $xrow['active'], 1);
+
 /* pk = none */
 $ddlNoPk = (new CsvToMysql(null, ['table' => 'x', 'primaryKey' => null]))->preview($csvPath)['ddl'];
 ok('pk=none omits PRIMARY KEY', strpos($ddlNoPk, 'PRIMARY KEY') === false);

@@ -1,10 +1,11 @@
 <?php
 /**
- * LIB-DataStorm · CSV → MySQL
+ * LIB-DataStorm · CSV / XLSX / ODS / JSON → MySQL
  *
- * A dependency-free CSV importer that:
- *   - auto-detects delimiter, encoding (BOM) and quotes
- *   - normalises headers into safe snake_case identifiers
+ * A dependency-free tabular importer that:
+ *   - reads CSV, TSV, XLSX (Excel), ODS (LibreOffice) and JSON
+ *   - auto-detects delimiter, encoding (BOM) and quotes (csv)
+ *   - decodes Excel shared strings, booleans and date serials (xlsx)
  *   - infers column types (INT/BIGINT/DECIMAL/BOOLEAN/DATE/DATETIME/TIME/
  *     VARCHAR(n)/TEXT) from a sample of the data
  *   - generates MySQL DDL and bulk-inserts via PDO prepared statements
@@ -30,6 +31,7 @@ final class CsvToMysql
 
     public const DEFAULTS = [
         'table'         => null,      // required
+        'format'        => 'auto',    // auto|csv|tsv|xlsx|ods|json
         'delimiter'     => 'auto',    // auto|','|';'|"\t"|'|'
         'enclosure'     => '"',
         'escape'        => '\\',
@@ -69,6 +71,7 @@ final class CsvToMysql
         $sample = array_slice($rows, 0, 10);
         return [
             'table'     => $this->options['table'],
+            'format'    => $meta['format'] ?? null,
             'delimiter' => $meta['delimiter'],
             'encoding'  => $meta['encoding'],
             'headers'   => $headers,
@@ -151,14 +154,46 @@ final class CsvToMysql
     private function readFile(string $path): array
     {
         if (!is_file($path) || !is_readable($path)) {
-            throw new RuntimeException("CSV file not found or not readable: {$path}");
+            throw new RuntimeException("File not found or not readable: {$path}");
+        }
+        $format = $this->detectFormat($path);
+        if ($format === 'xlsx') {
+            return $this->readXlsx($path);
+        }
+        if ($format === 'ods') {
+            return $this->readOds($path);
+        }
+        if ($format === 'json') {
+            return $this->readJson($path);
         }
         $content = (string) file_get_contents($path);
-        return $this->parseString($content);
+        return $this->parseCsv($content, $format === 'tsv' ? "\t" : null);
+    }
+
+    private function detectFormat(string $path): string
+    {
+        $format = strtolower((string) ($this->options['format'] ?? 'auto'));
+        if ($format !== '' && $format !== 'auto') {
+            return $format;
+        }
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        return match ($ext) {
+            'xlsx' => 'xlsx',
+            'ods' => 'ods',
+            'json', 'jsonl' => 'json',
+            'tsv' => 'tsv',
+            default => 'csv',
+        };
+    }
+
+    /** Parse a CSV/TSV string (kept for backwards compatibility / tests). */
+    public function parseString(string $content, ?string $format = null): array
+    {
+        return $this->parseCsv($content, $format === 'tsv' ? "\t" : null);
     }
 
     /** @return array{0: array<int,string>, 1: array<int,array<int,string>>, 2: array<string,string>} */
-    public function parseString(string $content): array
+    private function parseCsv(string $content, ?string $forceDelimiter): array
     {
         $encoding = $this->detectEncoding($content);
         if ($encoding !== 'UTF-8') {
@@ -166,9 +201,10 @@ final class CsvToMysql
         }
         $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content; // strip BOM
 
-        $delimiter = $this->options['delimiter'] === 'auto'
-            ? $this->detectDelimiter($content)
-            : (string) $this->options['delimiter'];
+        $delimiter = $forceDelimiter
+            ?? ($this->options['delimiter'] === 'auto'
+                ? $this->detectDelimiter($content)
+                : (string) $this->options['delimiter']);
 
         $fh = fopen('php://temp', 'r+');
         fwrite($fh, $content);
@@ -183,34 +219,364 @@ final class CsvToMysql
         }
         fclose($fh);
 
-        $maxRows = (int) $this->options['maxRows'];
-        if ($maxRows > 0 && count($rawRows) > $maxRows) {
-            $rawRows = array_slice($rawRows, 0, $maxRows);
-        }
+        return $this->buildTable($rawRows, ['format' => 'csv', 'delimiter' => $delimiter, 'encoding' => $encoding]);
+    }
 
-        if (!$rawRows) {
-            return [[], [], ['delimiter' => $delimiter, 'encoding' => $encoding]];
+    /** Turn a raw matrix into [headers, rows, meta] with header normalisation. */
+    private function buildTable(array $matrix, array $meta): array
+    {
+        $matrix = array_values(array_filter($matrix, static fn ($r) => is_array($r)));
+        $maxRows = (int) $this->options['maxRows'];
+        if ($maxRows > 0 && count($matrix) > $maxRows) {
+            $matrix = array_slice($matrix, 0, $maxRows);
+        }
+        if (!$matrix) {
+            return [[], [], $meta];
         }
 
         if ($this->options['hasHeader']) {
-            $headers = $this->normalizeHeaders($rawRows[0]);
-            $rows = array_slice($rawRows, 1);
+            $headers = $this->normalizeHeaders(array_map(static fn ($v) => (string) $v, $matrix[0]));
+            $rows = array_slice($matrix, 1);
         } else {
-            $headers = $this->normalizeHeaders(array_map(static fn ($i) => 'column_' . ($i + 1), array_keys($rawRows[0])));
-            $rows = $rawRows;
+            $headers = $this->normalizeHeaders(array_map(static fn ($i) => 'column_' . ($i + 1), array_keys($matrix[0])));
+            $rows = $matrix;
         }
 
-        // Trim to header width.
         $width = count($headers);
         $rows = array_map(static function (array $r) use ($width): array {
             $r = array_slice($r, 0, $width);
             while (count($r) < $width) {
                 $r[] = '';
             }
-            return $r;
+            return array_map(static fn ($v) => $v === null ? '' : (string) $v, $r);
         }, $rows);
 
-        return [$headers, array_values($rows), ['delimiter' => $delimiter, 'encoding' => $encoding]];
+        return [$headers, array_values($rows), $meta];
+    }
+
+    /* ------------------------------------------------------------ xlsx */
+
+    /** @return array{0: array<int,string>, 1: array<int,array<int,string>>, 2: array<string,string>} */
+    private function readXlsx(string $path): array
+    {
+        if (!class_exists('ZipArchive')) {
+            throw new RuntimeException('The PHP zip extension is required to read .xlsx files.');
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw new RuntimeException("Cannot open .xlsx archive: {$path}");
+        }
+        try {
+            $shared = $this->xlsxSharedStrings($zip);
+            $dateStyles = $this->xlsxDateStyles($zip);
+            $sheetPath = $this->xlsxFirstSheetPath($zip);
+            $xml = $zip->getFromName($sheetPath);
+            if ($xml === false) {
+                throw new RuntimeException("Worksheet not found inside .xlsx ({$sheetPath}).");
+            }
+            $matrix = $this->xlsxSheetToMatrix($xml, $shared, $dateStyles);
+        } finally {
+            $zip->close();
+        }
+        return $this->buildTable($matrix, ['format' => 'xlsx', 'delimiter' => null, 'encoding' => 'UTF-8']);
+    }
+
+    private function xlsxFirstSheetPath(ZipArchive $zip): string
+    {
+        $path = 'xl/worksheets/sheet1.xml';
+        $wb = $zip->getFromName('xl/workbook.xml');
+        $rels = $zip->getFromName('xl/_rels/workbook.xml.rels');
+        if ($wb === false || $rels === false) {
+            return $path;
+        }
+        $dom = new DOMDocument();
+        if (!@$dom->loadXML($wb)) {
+            return $path;
+        }
+        $sheets = $dom->getElementsByTagName('sheet');
+        if (!$sheets->length) {
+            return $path;
+        }
+        $rid = $sheets->item(0)->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+        if ($rid === '') {
+            return $path;
+        }
+        $rd = new DOMDocument();
+        if (!@$rd->loadXML($rels)) {
+            return $path;
+        }
+        foreach ($rd->getElementsByTagName('Relationship') as $rel) {
+            if ($rel->getAttribute('Id') === $rid) {
+                $target = $rel->getAttribute('Target');
+                return str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/' . ltrim($target, '/');
+            }
+        }
+        return $path;
+    }
+
+    /** @return array<int,string> */
+    private function xlsxSharedStrings(ZipArchive $zip): array
+    {
+        $data = $zip->getFromName('xl/sharedStrings.xml');
+        if ($data === false) {
+            return [];
+        }
+        $dom = new DOMDocument();
+        if (!@$dom->loadXML($data)) {
+            return [];
+        }
+        $out = [];
+        foreach ($dom->getElementsByTagName('si') as $si) {
+            $text = '';
+            foreach ($si->getElementsByTagName('t') as $t) {
+                $text .= $t->textContent;
+            }
+            $out[] = $text;
+        }
+        return $out;
+    }
+
+    /** @return array<int,bool> style index => is-date */
+    private function xlsxDateStyles(ZipArchive $zip): array
+    {
+        $data = $zip->getFromName('xl/styles.xml');
+        if ($data === false) {
+            return [];
+        }
+        $dom = new DOMDocument();
+        if (!@$dom->loadXML($data)) {
+            return [];
+        }
+        $custom = [];
+        foreach ($dom->getElementsByTagName('numFmt') as $nf) {
+            $id = (int) $nf->getAttribute('numFmtId');
+            $code = strtolower($nf->getAttribute('formatCode'));
+            $custom[$id] = $code !== ''
+                && preg_match('/[ymdhs]/', $code) === 1
+                && preg_match('/^[#0.,%\s]+$/', $code) !== 1;
+        }
+        $styles = [];
+        $cellXfs = $dom->getElementsByTagName('cellXfs')->item(0);
+        if ($cellXfs) {
+            $i = 0;
+            foreach ($cellXfs->getElementsByTagName('xf') as $xf) {
+                $id = (int) $xf->getAttribute('numFmtId');
+                $isDate = ($id >= 14 && $id <= 22) || in_array($id, [45, 46, 47], true) || ($custom[$id] ?? false);
+                $styles[$i++] = $isDate;
+            }
+        }
+        return $styles;
+    }
+
+    /** @return array<int,array<int,string>> */
+    private function xlsxSheetToMatrix(string $xml, array $shared, array $dateStyles): array
+    {
+        $dom = new DOMDocument();
+        if (!@$dom->loadXML($xml)) {
+            throw new RuntimeException('Invalid worksheet XML in .xlsx.');
+        }
+        $rows = [];
+        $autoRow = 0;
+        foreach ($dom->getElementsByTagName('row') as $rowEl) {
+            $rowNumber = (int) $rowEl->getAttribute('r');
+            $rowIndex = $rowNumber > 0 ? $rowNumber - 1 : $autoRow;
+            $autoRow = $rowIndex + 1;
+            $cells = [];
+            $autoCol = 0;
+            foreach ($rowEl->getElementsByTagName('c') as $c) {
+                $ref = $c->getAttribute('r');
+                $col = $ref !== '' ? $this->xlsxColIndex($ref) : $autoCol;
+                $autoCol = $col + 1;
+                $type = $c->getAttribute('t');
+                $style = (int) $c->getAttribute('s');
+                $vEl = $c->getElementsByTagName('v')->item(0);
+                $val = $vEl ? $vEl->textContent : '';
+                if ($type === 's') {
+                    $val = $shared[(int) $val] ?? '';
+                } elseif ($type === 'inlineStr') {
+                    $is = $c->getElementsByTagName('is')->item(0);
+                    $val = $is ? $is->textContent : '';
+                } elseif ($type === 'b') {
+                    $val = $val === '1' ? 'TRUE' : 'FALSE';
+                } elseif ($type === 'e') {
+                    $val = '#ERROR';
+                } elseif ($val !== '' && isset($dateStyles[$style]) && $dateStyles[$style]) {
+                    $val = $this->xlsxSerialToDate((float) $val);
+                }
+                $cells[$col] = $val;
+            }
+            if ($cells) {
+                $maxCol = max(array_keys($cells));
+                $row = [];
+                for ($i = 0; $i <= $maxCol; $i++) {
+                    $row[] = $cells[$i] ?? '';
+                }
+                $rows[$rowIndex] = $row;
+            }
+        }
+        if (!$rows) {
+            return [];
+        }
+        $maxRow = max(array_keys($rows));
+        $matrix = [];
+        for ($i = 0; $i <= $maxRow; $i++) {
+            $matrix[] = $rows[$i] ?? [];
+        }
+        return $matrix;
+    }
+
+    private function xlsxColIndex(string $ref): int
+    {
+        if (!preg_match('/^([A-Za-z]+)/', $ref, $m)) {
+            return 0;
+        }
+        $letters = strtoupper($m[1]);
+        $col = 0;
+        for ($i = 0, $n = strlen($letters); $i < $n; $i++) {
+            $col = $col * 26 + (ord($letters[$i]) - 64);
+        }
+        return $col - 1;
+    }
+
+    private function xlsxSerialToDate(float $serial): string
+    {
+        $days = (int) floor($serial);
+        $frac = $serial - $days;
+        $dt = new DateTime('1899-12-30');
+        if ($days > 0) {
+            $dt->modify("+{$days} days");
+        }
+        $seconds = (int) round($frac * 86400);
+        if ($seconds > 0) {
+            $dt->modify("+{$seconds} seconds");
+        }
+        if ($days === 0) {
+            return $dt->format('H:i:s');
+        }
+        return $frac > 0 ? $dt->format('Y-m-d H:i:s') : $dt->format('Y-m-d');
+    }
+
+    /* ------------------------------------------------------------- ods */
+
+    /** @return array{0: array<int,string>, 1: array<int,array<int,string>>, 2: array<string,string>} */
+    private function readOds(string $path): array
+    {
+        if (!class_exists('ZipArchive')) {
+            throw new RuntimeException('The PHP zip extension is required to read .ods files.');
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw new RuntimeException("Cannot open .ods archive: {$path}");
+        }
+        $xml = $zip->getFromName('content.xml');
+        $zip->close();
+        if ($xml === false) {
+            throw new RuntimeException('content.xml not found inside .ods.');
+        }
+        $dom = new DOMDocument();
+        if (!@$dom->loadXML($xml)) {
+            throw new RuntimeException('Invalid content.xml in .ods.');
+        }
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('table', 'urn:oasis:names:tc:opendocument:xmlns:table:1.0');
+        $xpath->registerNamespace('text', 'urn:oasis:names:tc:opendocument:xmlns:text:1.0');
+        $xpath->registerNamespace('office', 'urn:oasis:names:tc:opendocument:xmlns:office:1.0');
+
+        $tables = $xpath->query('//table:table');
+        if (!$tables->length) {
+            return $this->buildTable([], ['format' => 'ods', 'delimiter' => null, 'encoding' => 'UTF-8']);
+        }
+        $table = $tables->item(0);
+        $matrix = [];
+        foreach ($xpath->query('.//table:table-row', $table) as $rowEl) {
+            $row = [];
+            foreach ($xpath->query('./table:table-cell | ./table:covered-table-cell', $rowEl) as $cell) {
+                $repeat = (int) ($xpath->evaluate('string(@table:number-columns-repeated)', $cell) ?: 1);
+                $repeat = max(1, min($repeat, 1000));
+                $texts = [];
+                foreach ($xpath->query('.//text:p', $cell) as $p) {
+                    $texts[] = $p->textContent;
+                }
+                $val = implode("\n", $texts);
+                $vtype = $xpath->evaluate('string(@office:value-type)', $cell);
+                if (in_array($vtype, ['float', 'currency', 'percentage'], true)) {
+                    $num = $xpath->evaluate('string(@office:value)', $cell);
+                    if ($num !== '') {
+                        $val = $num;
+                    }
+                } elseif ($vtype === 'boolean') {
+                    $val = $xpath->evaluate('string(@office:boolean-value)', $cell) === 'true' ? 'TRUE' : 'FALSE';
+                } elseif ($vtype === 'date') {
+                    $val = $xpath->evaluate('string(@office:date-value)', $cell);
+                }
+                for ($i = 0; $i < $repeat; $i++) {
+                    $row[] = $val;
+                }
+            }
+            $rowsRepeat = (int) ($xpath->evaluate('string(@table:number-rows-repeated)', $rowEl) ?: 1);
+            $rowsRepeat = max(1, min($rowsRepeat, 1000));
+            for ($i = 0; $i < $rowsRepeat; $i++) {
+                $matrix[] = $row;
+            }
+        }
+        return $this->buildTable($matrix, ['format' => 'ods', 'delimiter' => null, 'encoding' => 'UTF-8']);
+    }
+
+    /* ------------------------------------------------------------ json */
+
+    /** @return array{0: array<int,string>, 1: array<int,array<int,string>>, 2: array<string,string>} */
+    private function readJson(string $path): array
+    {
+        $content = (string) file_get_contents($path);
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content;
+        $data = json_decode($content, true);
+        if (!is_array($data)) {
+            throw new RuntimeException('Invalid JSON: ' . json_last_error_msg());
+        }
+        $matrix = [];
+        $isList = array_is_list($data);
+        $first = $data[0] ?? null;
+
+        if ($isList && is_array($first) && !array_is_list($first)) {
+            // array of objects
+            $keys = array_keys($first);
+            $matrix[] = array_map(static fn ($k) => (string) $k, $keys);
+            foreach ($data as $obj) {
+                $row = [];
+                foreach ($keys as $k) {
+                    $row[] = $this->scalar($obj[$k] ?? '');
+                }
+                $matrix[] = $row;
+            }
+        } elseif ($isList && is_array($first)) {
+            // array of arrays
+            foreach ($data as $r) {
+                $matrix[] = array_map(fn ($v) => $this->scalar($v), is_array($r) ? $r : [$r]);
+            }
+        } elseif (!$isList) {
+            // single object / key => value
+            $matrix[] = array_map(static fn ($k) => (string) $k, array_keys($data));
+            $matrix[] = array_map(fn ($v) => $this->scalar($v), array_values($data));
+        } else {
+            throw new RuntimeException('Unsupported JSON shape (expected array of objects or arrays).');
+        }
+
+        return $this->buildTable($matrix, ['format' => 'json', 'delimiter' => null, 'encoding' => 'UTF-8']);
+    }
+
+    /** @param mixed $v */
+    private function scalar($v): string
+    {
+        if (is_bool($v)) {
+            return $v ? 'TRUE' : 'FALSE';
+        }
+        if ($v === null) {
+            return '';
+        }
+        if (is_array($v) || is_object($v)) {
+            return (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        return (string) $v;
     }
 
     private function detectDelimiter(string $content): string
@@ -521,9 +887,11 @@ final class CsvToMysql
             $stmt->execute([$table]);
             return (bool) $stmt->fetchColumn();
         }
-        $stmt = $this->pdo->prepare('SHOW TABLES LIKE ?');
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?'
+        );
         $stmt->execute([$table]);
-        return (bool) $stmt->fetchColumn();
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     private function castValue($value, string $type)

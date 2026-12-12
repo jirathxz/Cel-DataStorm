@@ -17,6 +17,7 @@
  *   --file=PATH        CSV file to import (required)
  *   --table=NAME       destination table (required)
  *   --mode=MODE        create|drop|truncate|append   (default: create)
+ *   --format=FMT       auto (default) or csv|tsv|xlsx|ods|json
  *   --delimiter=D      auto (default) or a single char: , ; | or \t
  *   --pk=COL           primary key: 'id' (auto), a column name, or 'none'
  *   --batch=N          rows per INSERT batch (default 500)
@@ -41,6 +42,7 @@ Usage: php {$self} --file=data.csv --table=people [options]
   --file=PATH        CSV file (required)
   --table=NAME       destination table (required)
   --mode=MODE        create|drop|truncate|append (default: create)
+  --format=FMT       auto (default) or csv|tsv|xlsx|ods|json
   --delimiter=D      auto (default) or one of , ; | or \\t
   --pk=COL           id (auto), a column name, or none (default: id)
   --batch=N          rows per INSERT batch (default 500)
@@ -118,6 +120,7 @@ if ($delimiter === '\\t' || $delimiter === 'tab') {
 $options = [
     'table'      => (string) $table,
     'ifExists'   => $ifExists,
+    'format'     => (string) ($args['format'] ?? 'auto'),
     'delimiter'  => $delimiter,
     'hasHeader'  => !isset($args['no-header']),
     'batchSize'  => (int) ($args['batch'] ?? 500),

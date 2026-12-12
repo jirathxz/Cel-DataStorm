@@ -44,10 +44,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $hasUpload = isset($_FILES['csv']) && ($_FILES['csv']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK;
 
     $csvPath = null;
+    $format = 'auto';
     if ($useExample) {
         $csvPath = __DIR__ . '/../examples/people.csv';
+        $format = 'csv';
     } elseif ($hasUpload) {
         $csvPath = (string) $_FILES['csv']['tmp_name'];
+        $ext = strtolower(pathinfo((string) ($_FILES['csv']['name'] ?? ''), PATHINFO_EXTENSION));
+        $format = match ($ext) {
+            'xlsx' => 'xlsx',
+            'ods'  => 'ods',
+            'json' => 'json',
+            'tsv'  => 'tsv',
+            default => 'csv',
+        };
     }
 
     if (!validIdentifier($table)) {
@@ -62,6 +72,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $options = [
             'table'      => $table,
             'ifExists'   => match ($mode) { 'drop' => 'drop', 'truncate' => 'truncate', 'append' => 'append', default => 'fail' },
+            'format'     => $format,
             'delimiter'  => $delimiter,
             'primaryKey' => $pk === 'none' ? null : $pk,
             'addTimestamps' => !empty($_POST['timestamps']),
@@ -151,8 +162,8 @@ $typeLabel = static function (array $c): string {
           </select>
         </div>
         <div class="ds-field" style="grid-column:1/-1">
-          <label class="ds-label" for="csv">CSV file</label>
-          <input class="ds-input" type="file" id="csv" name="csv" accept=".csv,text/csv">
+          <label class="ds-label" for="csv">File (CSV · TSV · XLSX · ODS · JSON)</label>
+          <input class="ds-input" type="file" id="csv" name="csv" accept=".csv,.tsv,.xlsx,.ods,.json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
           <span class="ds-hint">…or <button class="ds-btn ds-btn--link" type="submit" name="use_example" value="1">use the example file</button></span>
         </div>
       </div>

@@ -67,6 +67,22 @@
 - **บั๊กที่เจอและแก้:** MySQL ต้องมี `PRIMARY KEY (id)` เมื่อเพิ่ม synthetic
   `AUTO_INCREMENT` id (เดิมไม่มี → MySQL จะ error)
 
+## รอบที่ 5 — XLSX/ODS/JSON + MariaDB/phpMyAdmin (เพิ่มเติม)
+
+สถานะ: **เสร็จแล้ว** ✅
+
+- **รองรับหลายฟอร์แมต:** CSV, TSV, **XLSX** (shared strings, boolean, แปลง date
+  serial → วันที่จริง), **ODS** (LibreOffice), **JSON** (array of objects/arrays)
+  เลือกอัตโนมัติจากนามสกุลไฟล์ หรือ `--format`
+- **ติดตั้ง MariaDB 13.1** (bind 127.0.0.1:3306) + **phpMyAdmin 5.2** (php -S :8082)
+  พร้อม user `datastorm` + DB `datastorm`
+- **ทดสอบ end-to-end จริงกับ MariaDB:** import xlsx(2), csv(4), json(3) แล้ว query
+  ผ่าน `mariadb` client สำเร็จ; phpMyAdmin login ผ่าน (302 → เห็น DB)
+- เทสต์รวม **71 assertions ผ่าน** (เพิ่ม xlsx/ods/json/tsv + import xlsx เข้า SQLite)
+- scripts: `~/start-db.sh`, `~/stop-db.sh`, credentials `~/mysql-credentials.txt`
+- **บั๊กที่เจอและแก้:** `SHOW TABLES LIKE ?` ใช้ placeholder ไม่ได้เมื่อเปิด native
+  prepared statements (`EMULATE_PREPARES=false`) → เปลี่ยนไปใช้ `information_schema`
+
 ---
 
 ## 0. Audit — ปัญหาที่พบตอนนี้

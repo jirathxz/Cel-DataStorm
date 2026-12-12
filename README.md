@@ -325,6 +325,35 @@ Features:
 - Options: `--delimiter`, `--pk`, `--no-header`, `--timestamps`, `--max-rows`,
   `--dry-run`. Programmatic `dialect` (`mysql`|`sqlite`) for testing.
 
+### Supported formats
+
+| Format | Extension | Notes |
+| --- | --- | --- |
+| CSV | `.csv` | delimiter/encoding auto-detect, quoted & multiline fields |
+| TSV | `.tsv` | tab-separated |
+| Excel | `.xlsx` | shared/inline strings, booleans, **date serials decoded** |
+| OpenDocument | `.ods` | first sheet, repeated cells/rows |
+| JSON | `.json` | array of objects (keys → columns) or array of arrays |
+
+`--format=auto` (default) picks the reader from the file extension; override with
+`--format=xlsx|csv|...`. The web UI detects the format from the upload name.
+
+## Local MariaDB + phpMyAdmin (Termux)
+
+Installed and running on this machine:
+
+- **MariaDB 13.1** at `127.0.0.1:3306` (localhost only), socket
+  `$PREFIX/var/run/mysqld/mysqld.sock`; user `datastorm`, database `datastorm`
+  (credentials in `~/mysql-credentials.txt`).
+- **phpMyAdmin 5.2** at http://127.0.0.1:8082/
+
+```sh
+~/start-db.sh     # start MariaDB + phpMyAdmin (idempotent)
+~/stop-db.sh      # stop both
+```
+
+End-to-end verified: `.xlsx`, `.csv` and `.json` imported into MariaDB and queried.
+
 Web UI:
 
 ```sh

@@ -1,0 +1,5 @@
+[
+  {"name": "Ada Lovelace", "age": 36, "joined": "2024-01-15", "active": true, "balance": 1200.50, "notes": "Mathematician, first programmer"},
+  {"name": "Alan Turing",  "age": 41, "joined": "2023-06-22", "active": false, "balance": 980.00,  "notes": "Codebreaker"},
+  {"name": "Grace Hopper", "age": null, "joined": "2022-11-02", "active": true, "balance": null, "notes": "Navy, rear admiral"}
+]
