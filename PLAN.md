@@ -83,6 +83,20 @@
 - **บั๊กที่เจอและแก้:** `SHOW TABLES LIKE ?` ใช้ placeholder ไม่ได้เมื่อเปิด native
   prepared statements (`EMULATE_PREPARES=false`) → เปลี่ยนไปใช้ `information_schema`
 
+## รอบที่ 6 — Import workspace (หน้าเว็บ + list) (เพิ่มเติม)
+
+สถานะ: **เสร็จแล้ว** ✅
+
+- `php/imports.php` — หน้าเว็บ workspace: อัปโหลด/แปลง → **บันทึกเป็น list**
+  อัตโนมัติ แสดงเป็น **ตารางให้เลือก** (Table/Format/Rows/Cols/Status/Created)
+- เลือกแถว → หน้า viewer แสดง **ข้อมูลจริงจาก MySQL** (live, LIMIT 50) + schema + DDL
+  (ถ้าไม่มี DB จะใช้ preview ที่บันทึกไว้)
+- `php/ImportStore.php` — registry แบบ JSON (`php/storage/imports.json`, gitignored)
+  รองรับ add/get/list/delete (atomic write)
+- ปุ่ม Select / Delete / Open in phpMyAdmin, KPI stats, รองรับ dark/light
+- ทดสอบจริงกับ MariaDB: import CSV/XLSX/JSON → เข้า list → เลือกดูข้อมูล live → ลบได้
+- ตรวจด้วย headless Chromium: หน้า list + detail เรนเดอร์ถูกต้อง
+
 ---
 
 ## 0. Audit — ปัญหาที่พบตอนนี้

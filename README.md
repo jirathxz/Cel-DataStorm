@@ -37,9 +37,12 @@ LIB-DataStorm/
 └── php/
     ├── DataStorm.php       # component renderer class
     ├── example.php         # PHP usage example
-    ├── CsvToMysql.php      # CSV → MySQL importer (class)
-    ├── csv2mysql.php       # CSV → MySQL CLI
-    ├── csv-import.php      # CSV → MySQL web UI (DataStorm-styled)
+    ├── CsvToMysql.php      # CSV/XLSX/ODS/JSON → MySQL (class)
+    ├── csv2mysql.php       # importer CLI
+    ├── csv-import.php      # single-shot import web UI
+    ├── imports.php         # import workspace: saved list + data viewer
+    ├── ImportStore.php     # JSON registry for saved conversions
+    ├── storage/            # runtime list (gitignored)
     └── tests/
         └── CsvToMysqlTest.php
 ```
@@ -359,8 +362,15 @@ Web UI:
 ```sh
 DB_HOST=127.0.0.1 DB_USER=root DB_PASS=secret DB_NAME=app \
   php -S localhost:8080
-# then open http://localhost:8080/php/csv-import.php
+# single-shot:  http://localhost:8080/php/csv-import.php
+# workspace:    http://localhost:8080/php/imports.php
 ```
+
+**Import workspace** (`php/imports.php`): upload → convert/import → the result is
+saved to a **list** (JSON registry in `php/storage/imports.json`) rendered as a
+selectable table. Selecting a row opens a viewer with live rows from MySQL
+(fallback: the stored preview), the detected schema and the DDL. With no DB
+configured, entries are saved as `dry-run` so the list still works.
 
 ## Components
 

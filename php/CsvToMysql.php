@@ -93,6 +93,7 @@ final class CsvToMysql
 
         $result = [
             'table'        => $this->options['table'],
+            'format'       => $meta['format'] ?? null,
             'delimiter'    => $meta['delimiter'],
             'encoding'     => $meta['encoding'],
             'columns'      => $columns,
@@ -100,6 +101,7 @@ final class CsvToMysql
             'rowsRead'     => count($rows),
             'rowsInserted' => 0,
             'rowsSkipped'  => 0,
+            'sample'       => array_slice($rows, 0, 10),
             'dryRun'       => $this->options['dryRun'] || $this->pdo === null,
             'duration'     => 0.0,
         ];

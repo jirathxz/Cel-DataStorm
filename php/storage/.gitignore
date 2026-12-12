@@ -1,0 +1,4 @@
+# runtime data (keep the directory, ignore user data)
+*.json
+*.tmp
+!.gitignore
