@@ -52,6 +52,21 @@
 - **บั๊กที่เจอและแก้จากเทสต์:** (1) `nums()` ใช้ array เดียวกันซ้ำทำให้ค่าทวีคูณ
   (2) ฟังก์ชันแบบหลายอาร์กิวเมนต์ (SUM/CONCAT/AND…) อ่านแค่ argument แรก
 
+## รอบที่ 4 — CSV → MySQL (เพิ่มเติม)
+
+สถานะ: **เสร็จแล้ว** ✅
+
+- `php/CsvToMysql.php` — คลาส import CSV→MySQL: auto-detect delimiter/encoding,
+  normalize header, infer type, สร้าง DDL, bulk insert แบบ prepared + transaction
+- `php/csv2mysql.php` — CLI (`--file --table --mode --delimiter --pk --dry-run`)
+- `php/csv-import.php` — เว็บ UI (DataStorm-styled) อัปโหลด + preview + import
+- `php/tests/CsvToMysqlTest.php` — **49 assertions ผ่านทั้งหมด** (ทดสอบด้วย SQLite
+  in-memory จึงไม่ต้องมี MySQL server)
+- `examples/people.csv` — ไฟล์ตัวอย่าง (มี quoted comma + multiline field + ค่าว่าง)
+- รองรับ mode `fail|drop|truncate|append`, `dialect` mysql|sqlite
+- **บั๊กที่เจอและแก้:** MySQL ต้องมี `PRIMARY KEY (id)` เมื่อเพิ่ม synthetic
+  `AUTO_INCREMENT` id (เดิมไม่มี → MySQL จะ error)
+
 ---
 
 ## 0. Audit — ปัญหาที่พบตอนนี้

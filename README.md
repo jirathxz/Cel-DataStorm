@@ -36,7 +36,12 @@ LIB-DataStorm/
 │       └── datastorm.js    # auto-init + global bindings
 └── php/
     ├── DataStorm.php       # component renderer class
-    └── example.php         # PHP usage example
+    ├── example.php         # PHP usage example
+    ├── CsvToMysql.php      # CSV → MySQL importer (class)
+    ├── csv2mysql.php       # CSV → MySQL CLI
+    ├── csv-import.php      # CSV → MySQL web UI (DataStorm-styled)
+    └── tests/
+        └── CsvToMysqlTest.php
 ```
 
 ## Quick start — plain HTML
@@ -272,6 +277,60 @@ PHP:
       ['Widget', 12, 4.5, '=B2*C2'],
       ['Subtotal', '=SUM(D2:D5)'],
     ], ['cols' => 5, 'rows' => 15, 'label' => 'Budget']) ?>
+```
+
+## CSV → MySQL
+
+A dependency-free importer that auto-detects delimiter/encoding, normalises
+headers, infers column types, generates DDL and bulk-inserts via PDO.
+
+- **Class:** `php/CsvToMysql.php`
+- **CLI:** `php/csv2mysql.php`
+- **Web UI:** `php/csv-import.php` (DataStorm-styled upload form)
+- **Tests:** `php/tests/CsvToMysqlTest.php` (49 assertions, no MySQL needed)
+
+```php
+require 'php/CsvToMysql.php';
+
+$pdo = new PDO('mysql:host=127.0.0.1;dbname=app;charset=utf8mb4', $user, $pass);
+$result = (new CsvToMysql($pdo, [
+    'table'    => 'people',
+    'ifExists' => 'drop',      // fail | drop | truncate | append
+    'primaryKey' => 'id',      // 'id' (auto if missing) | column | null
+]))->import('people.csv');
+
+echo $result['rowsInserted'], ' rows inserted';
+```
+
+CLI:
+
+```sh
+# dry-run: analyse + print DDL (no database needed)
+php php/csv2mysql.php --file=examples/people.csv --table=people --dry-run
+
+# import (connection from flags or env DB_*)
+DB_HOST=127.0.0.1 DB_USER=root DB_PASS=secret DB_NAME=app \
+  php php/csv2mysql.php --file=people.csv --table=people --mode=drop
+```
+
+Features:
+
+- Delimiter auto-detect (`,` `;` tab `|`), UTF-8/UTF-16 BOM handling, quoted
+  fields with embedded commas and newlines.
+- Header normalisation → safe `snake_case` identifiers (deduped, digit-safe).
+- Type inference: `INT`/`BIGINT`/`DECIMAL(18,6)`/`TINYINT(1)`/`DATE`/`DATETIME`/
+  `TIME`/`VARCHAR(n)`/`TEXT`; empty cells → `NULL`.
+- Modes `fail` / `drop` / `truncate` / `append`; single transaction; batched
+  prepared inserts (`--batch`).
+- Options: `--delimiter`, `--pk`, `--no-header`, `--timestamps`, `--max-rows`,
+  `--dry-run`. Programmatic `dialect` (`mysql`|`sqlite`) for testing.
+
+Web UI:
+
+```sh
+DB_HOST=127.0.0.1 DB_USER=root DB_PASS=secret DB_NAME=app \
+  php -S localhost:8080
+# then open http://localhost:8080/php/csv-import.php
 ```
 
 ## Components

@@ -1,0 +1,189 @@
+<?php
+/**
+ * LIB-DataStorm · CSV → MySQL CLI
+ *
+ * Examples:
+ *   # dry-run: only analyse + print DDL (no database needed)
+ *   php csv2mysql.php --file=data.csv --table=people --dry-run
+ *
+ *   # import (connection from flags or env DB_*)
+ *   php csv2mysql.php --file=data.csv --table=people --mode=drop \
+ *       --host=127.0.0.1 --user=root --pass=secret --db=app
+ *
+ *   DB_HOST=127.0.0.1 DB_USER=root DB_PASS=secret DB_NAME=app \
+ *       php csv2mysql.php --file=data.csv --table=people
+ *
+ * Options:
+ *   --file=PATH        CSV file to import (required)
+ *   --table=NAME       destination table (required)
+ *   --mode=MODE        create|drop|truncate|append   (default: create)
+ *   --delimiter=D      auto (default) or a single char: , ; | or \t
+ *   --pk=COL           primary key: 'id' (auto), a column name, or 'none'
+ *   --batch=N          rows per INSERT batch (default 500)
+ *   --max-rows=N       only import first N data rows (0 = all)
+ *   --no-header        treat the first row as data
+ *   --timestamps       add created_at / updated_at columns
+ *   --dry-run          analyse only, do not touch the database
+ *   --host --port --user --pass --db   MySQL connection (env DB_* fallback)
+ */
+declare(strict_types=1);
+
+require __DIR__ . '/CsvToMysql.php';
+
+function usage(): void
+{
+    $self = basename($_SERVER['argv'][0] ?? 'csv2mysql.php');
+    fwrite(STDOUT, <<<TXT
+CSV → MySQL importer
+
+Usage: php {$self} --file=data.csv --table=people [options]
+
+  --file=PATH        CSV file (required)
+  --table=NAME       destination table (required)
+  --mode=MODE        create|drop|truncate|append (default: create)
+  --delimiter=D      auto (default) or one of , ; | or \\t
+  --pk=COL           id (auto), a column name, or none (default: id)
+  --batch=N          rows per INSERT batch (default 500)
+  --max-rows=N       limit data rows (0 = all)
+  --no-header        first row is data, not header
+  --timestamps       add created_at / updated_at
+  --dry-run          analyse + print DDL only
+
+  --host=H  --port=P  --user=U  --pass=P  --db=NAME
+  (or env DB_HOST / DB_PORT / DB_USER / DB_PASS / DB_NAME)
+
+TXT);
+    fwrite(STDOUT, "\n");
+}
+
+/** @return array<string,mixed> */
+function parseArgs(array $argv): array
+{
+    $args = [];
+    $n = count($argv);
+    for ($i = 1; $i < $n; $i++) {
+        $a = $argv[$i];
+        if ($a === '-h' || $a === '--help') {
+            usage();
+            exit(0);
+        }
+        if (strpos($a, '--') !== 0) {
+            continue;
+        }
+        $a = substr($a, 2);
+        if (strpos($a, '=') !== false) {
+            [$k, $v] = explode('=', $a, 2);
+        } else {
+            $k = $a;
+            $v = true;
+            if (isset($argv[$i + 1]) && strpos($argv[$i + 1], '--') !== 0) {
+                $v = $argv[++$i];
+            }
+        }
+        $args[$k] = $v;
+    }
+    return $args;
+}
+
+function env(string $key, ?string $default = null): ?string
+{
+    $v = getenv($key);
+    return $v === false ? $default : $v;
+}
+
+$args = parseArgs($_SERVER['argv'] ?? []);
+$file = $args['file'] ?? null;
+$table = $args['table'] ?? null;
+
+if (!$file || !$table) {
+    usage();
+    fwrite(STDERR, "Error: --file and --table are required.\n");
+    exit(1);
+}
+
+$mode = strtolower((string) ($args['mode'] ?? 'create'));
+$ifExists = match ($mode) {
+    'drop'     => 'drop',
+    'truncate' => 'truncate',
+    'append'   => 'append',
+    'create', '' => 'fail',
+    default    => 'fail',
+};
+
+$delimiter = $args['delimiter'] ?? 'auto';
+if ($delimiter === '\\t' || $delimiter === 'tab') {
+    $delimiter = "\t";
+}
+
+$options = [
+    'table'      => (string) $table,
+    'ifExists'   => $ifExists,
+    'delimiter'  => $delimiter,
+    'hasHeader'  => !isset($args['no-header']),
+    'batchSize'  => (int) ($args['batch'] ?? 500),
+    'maxRows'    => (int) ($args['max-rows'] ?? 0),
+    'addTimestamps' => isset($args['timestamps']),
+    'primaryKey' => isset($args['pk']) && $args['pk'] !== '' ? (string) $args['pk'] : 'id',
+    'dryRun'     => isset($args['dry-run']),
+];
+if (isset($args['pk']) && $args['pk'] === 'none') {
+    $options['primaryKey'] = null;
+}
+
+$host = $args['host'] ?? env('DB_HOST', '127.0.0.1');
+$port = $args['port'] ?? env('DB_PORT', '3306');
+$user = $args['user'] ?? env('DB_USER', 'root');
+$pass = $args['pass'] ?? env('DB_PASS', '');
+$db   = $args['db'] ?? $args['database'] ?? env('DB_NAME');
+
+$pdo = null;
+if (!$options['dryRun'] && $db) {
+    try {
+        $dsn = "mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4";
+        $pdo = new PDO($dsn, (string) $user, (string) $pass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+    } catch (Throwable $e) {
+        fwrite(STDERR, "DB connection failed: {$e->getMessage()}\n");
+        exit(2);
+    }
+} elseif (!$options['dryRun']) {
+    fwrite(STDOUT, "No database configured — running in dry-run mode.\n\n");
+    $options['dryRun'] = true;
+}
+
+try {
+    $importer = new CsvToMysql($pdo, $options);
+    $result = $importer->import((string) $file);
+} catch (Throwable $e) {
+    fwrite(STDERR, "Error: {$e->getMessage()}\n");
+    exit(3);
+}
+
+/* ---------------------------------------------------------------- report */
+fwrite(STDOUT, "Table:    {$result['table']}\n");
+fwrite(STDOUT, "Delimiter: " . ($result['delimiter'] === "\t" ? '\\t' : $result['delimiter']) . "\n");
+fwrite(STDOUT, "Encoding:  {$result['encoding']}\n");
+fwrite(STDOUT, "Rows read: {$result['rowsRead']}\n\n");
+
+fwrite(STDOUT, "Columns:\n");
+$plain = ['INT' => 'INT', 'BIGINT' => 'BIGINT', 'DECIMAL' => 'DECIMAL', 'DOUBLE' => 'DOUBLE', 'BOOLEAN' => 'TINYINT(1)', 'DATE' => 'DATE', 'DATETIME' => 'DATETIME', 'TIME' => 'TIME', 'TEXT' => 'TEXT', 'VARCHAR' => 'VARCHAR'];
+foreach ($result['columns'] as $c) {
+    $type = $c['type'] === 'VARCHAR' ? 'VARCHAR(' . $c['length'] . ')' : ($plain[$c['type']] ?? $c['type']);
+    fwrite(STDOUT, sprintf("  %-24s %s\n", $c['name'], $type));
+}
+
+fwrite(STDOUT, "\nDDL:\n{$result['ddl']}\n");
+
+if ($result['dryRun']) {
+    fwrite(STDOUT, "\n(dry run — database unchanged)\n");
+} else {
+    fwrite(STDOUT, sprintf(
+        "\nInserted: %d   Skipped: %d   Time: %.2fs\n",
+        $result['rowsInserted'],
+        $result['rowsSkipped'],
+        $result['duration']
+    ));
+}
