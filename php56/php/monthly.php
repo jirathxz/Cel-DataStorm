@@ -236,7 +236,7 @@ function fmtDisp($n) {
 <head>
   <?= DataStorm::head('บันทึกสถิติรายเดือน · DATASTORM', ['css' => 'dist/datastorm.css']) ?>
   <?php if (!isset($_REQUEST['view'])): ?>
-  <script>(function(){try{if(localStorage.getItem('ds-pref-monthly-view')==='grid'){var u=new URL(location.href);u.searchParams.set('view','grid');location.replace(u.toString());}}catch (e $_e){}})();</script>
+  <script>(function(){try{if(localStorage.getItem('ds-pref-monthly-view')==='grid'){var u=new URL(location.href);u.searchParams.set('view','grid');location.replace(u.toString());}}catch (e){}})();</script>
   <?php endif; ?>
   <style>
     /* 12-month grid styles */

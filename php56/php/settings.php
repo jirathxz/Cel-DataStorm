@@ -1123,7 +1123,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                     btn.addEventListener('click', function () {
                       var t = btn.dataset.prefTheme;
                       document.documentElement.setAttribute('data-theme', t);
-                      try { localStorage.setItem('ds-theme', t); } catch (e $_e) {}
+                      try { localStorage.setItem('ds-theme', t); } catch (e) {}
                       syncThemeBtns();
                     });
                   });
@@ -1131,7 +1131,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
 
                   function syncViewBtns() {
                     var cur = 'todo';
-                    try { cur = localStorage.getItem('ds-pref-monthly-view') || 'todo'; } catch (e $_e) {}
+                    try { cur = localStorage.getItem('ds-pref-monthly-view') || 'todo'; } catch (e) {}
                     document.querySelectorAll('[data-pref-view]').forEach(function (btn) {
                       var active = btn.dataset.prefView === cur;
                       btn.classList.toggle('ds-btn--primary', active);
@@ -1140,7 +1140,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                   }
                   document.querySelectorAll('[data-pref-view]').forEach(function (btn) {
                     btn.addEventListener('click', function () {
-                      try { localStorage.setItem('ds-pref-monthly-view', btn.dataset.prefView); } catch (e $_e) {}
+                      try { localStorage.setItem('ds-pref-monthly-view', btn.dataset.prefView); } catch (e) {}
                       syncViewBtns();
                     });
                   });

@@ -853,7 +853,7 @@ if ($entry !== null && $dbConfigured && validIdent((string) $entry['table'])) {
             select.appendChild(option);
           });
           hint.textContent = 'พบ ' + data.sheets.length + ' ชีต — เลือกชีตที่ต้องการหรือนำเข้าทุกชีต';
-        } catch (err $_e) {
+        } catch (err) {
           staticOptions();
           hint.textContent = 'ไม่สามารถอ่านรายชื่อชีตได้: ' + err.message;
         }

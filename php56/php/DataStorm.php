@@ -79,7 +79,7 @@ final class DataStorm
 
         return '<meta charset="' . self::esc($o['charset']) . '">' . "\n"
             . '<meta name="viewport" content="width=device-width, initial-scale=1">' . "\n"
-            . '<script>(function(){var r=document.documentElement;if(r.hasAttribute("data-theme-lock"))return;try{var t=localStorage.getItem("ds-theme");if(t==="light"||t==="dark")r.setAttribute("data-theme",t);}catch (e $_e){}})();</script>' . "\n"
+            . '<script>(function(){var r=document.documentElement;if(r.hasAttribute("data-theme-lock"))return;try{var t=localStorage.getItem("ds-theme");if(t==="light"||t==="dark")r.setAttribute("data-theme",t);}catch (e){}})();</script>' . "\n"
             . ($title !== '' ? '<title>' . self::esc($title) . '</title>' . "\n" : '')
             . '<link rel="preconnect" href="https://fonts.googleapis.com">' . "\n"
             . '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' . "\n"
