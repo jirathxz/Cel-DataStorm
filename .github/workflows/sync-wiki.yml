@@ -1,0 +1,52 @@
+name: Sync Wiki
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/wiki/**'
+      - '.github/workflows/sync-wiki.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync docs/wiki to GitHub Wiki
+        run: |
+          WIKI_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.wiki.git"
+          rm -rf /tmp/wiki
+          if ! git clone "$WIKI_URL" /tmp/wiki 2>/dev/null; then
+            echo "Wiki repository is not initialized yet. Create the first page in GitHub Wiki tab once, then re-run this workflow."
+            exit 0
+          fi
+
+          cp docs/wiki/*.md /tmp/wiki/
+          # Convert internal .md links (e.g. (Installation-and-Setup.md)) to GitHub Wiki page links ((Installation-and-Setup))
+          python3 -c '
+          import glob, re
+          for path in glob.glob("/tmp/wiki/*.md"):
+              with open(path, "r", encoding="utf-8") as f:
+                  text = f.read()
+              text = re.sub(r"\(([A-Za-z0-9_-]+)\.md(#[^)]*)?\)", lambda m: f"({m.group(1)}{m.group(2) or \"\"})", text)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text)
+          '
+
+          cd /tmp/wiki
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No wiki changes to commit."
+            exit 0
+          fi
+          git commit -m "docs: sync wiki from docs/wiki"
+          git push origin HEAD:master

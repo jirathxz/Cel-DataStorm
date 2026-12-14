@@ -137,6 +137,7 @@ Cel-DataStorm/
 ├── src/                       # ต้นฉบับ CSS Tokens, Components, Charts, Sheet, JS
 ├── assets/guide/              # ภาพประกอบคู่มือใช้งาน (16:9 พร้อมกรอบเลขกำกับ)
 ├── docs/wiki/                 # เอกสาร Wiki ฉบับเต็มของโปรเจกต์
+├── php56/                     # เวอร์ชัน Downgrade รองรับ PHP 5.6.33 (พร้อม compat56.php polyfills)
 └── php/
     ├── DataStorm.php          # UI Component & SVG Chart Renderer
     ├── Auth.php               # ระบบสมาชิก, ความปลอดภัย, RBAC, Owner Mapping

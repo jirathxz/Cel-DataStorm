@@ -1,0 +1,6 @@
+id,Full Name,Email,Age,Signup Date,Is Active,Balance,Notes
+1,Ada Lovelace,ada@example.com,36,2024-01-15,true,1200.50,"Mathematician, first programmer"
+2,Alan Turing,alan@example.com,41,2023-06-22,false,980.00,Codebreaker
+3,Grace Hopper,grace@example.com,,2022-11-02,yes,,"Navy, rear admiral"
+4,"Jobs, Steve",steve@example.com,56,2025-03-01,no,1000000.99,"Multi
+line note"

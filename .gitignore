@@ -13,3 +13,7 @@ php/storage/*.sqlite
 php/storage/*.json
 php/storage/sources/
 php/storage/*.tmp.*
+php56/php/storage/*.sqlite
+php56/php/storage/*.json
+php56/php/storage/sources/
+php56/php/storage/*.tmp.*

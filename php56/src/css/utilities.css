@@ -1,0 +1,178 @@
+/* ==========================================================================
+   LIB-DataStorm · Utilities
+   A small, predictable helper layer. Not a full Tailwind replacement.
+   ========================================================================== */
+
+/* Layout */
+.ds-block { display: block; }
+.ds-inline { display: inline; }
+.ds-inline-block { display: inline-block; }
+.ds-flex { display: flex; }
+.ds-inline-flex { display: inline-flex; }
+.ds-grid { display: grid; }
+.ds-hidden { display: none; }
+
+.ds-flex-col { flex-direction: column; }
+.ds-flex-row { flex-direction: row; }
+.ds-flex-wrap { flex-wrap: wrap; }
+.ds-flex-1 { flex: 1 1 0%; }
+.ds-flex-none { flex: none; }
+
+.ds-items-start { align-items: flex-start; }
+.ds-items-center { align-items: center; }
+.ds-items-end { align-items: flex-end; }
+.ds-items-stretch { align-items: stretch; }
+.ds-justify-start { justify-content: flex-start; }
+.ds-justify-center { justify-content: center; }
+.ds-justify-end { justify-content: flex-end; }
+.ds-justify-between { justify-content: space-between; }
+
+.ds-grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ds-grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ds-grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ds-grid-auto { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
+
+/* Gap */
+.ds-gap-1 { gap: 0.25rem; }
+.ds-gap-2 { gap: 0.5rem; }
+.ds-gap-3 { gap: 0.75rem; }
+.ds-gap-4 { gap: 1rem; }
+.ds-gap-6 { gap: 1.5rem; }
+.ds-gap-8 { gap: 2rem; }
+
+/* Spacing */
+.ds-mt-1 { margin-top: 0.25rem; }
+.ds-mt-2 { margin-top: 0.5rem; }
+.ds-mt-4 { margin-top: 1rem; }
+.ds-mt-6 { margin-top: 1.5rem; }
+.ds-mt-8 { margin-top: 2rem; }
+.ds-mb-2 { margin-bottom: 0.5rem; }
+.ds-mb-4 { margin-bottom: 1rem; }
+.ds-mb-6 { margin-bottom: 1.5rem; }
+.ds-mx-auto { margin-inline: auto; }
+.ds-ml-auto { margin-left: auto; }
+
+.ds-p-2 { padding: 0.5rem; }
+.ds-p-4 { padding: 1rem; }
+.ds-p-6 { padding: 1.5rem; }
+
+.ds-w-full { width: 100%; }
+.ds-max-w-sm { max-width: 24rem; }
+.ds-max-w-md { max-width: 32rem; }
+.ds-max-w-lg { max-width: 42rem; }
+
+/* Text */
+.ds-text-xs { font-size: var(--ds-text-xs); }
+.ds-text-sm { font-size: var(--ds-text-sm); }
+.ds-text-base { font-size: var(--ds-text-base); }
+.ds-text-lg { font-size: var(--ds-text-lg); }
+.ds-text-xl { font-size: var(--ds-text-xl); }
+.ds-text-2xl { font-size: var(--ds-text-2xl); }
+.ds-text-muted { color: var(--ds-muted-foreground); }
+.ds-text-foreground { color: var(--ds-foreground); }
+.ds-text-success { color: var(--ds-success); }
+.ds-text-warning { color: var(--ds-warning); }
+.ds-text-destructive { color: var(--ds-destructive); }
+.ds-text-info { color: var(--ds-info); }
+.ds-text-left { text-align: left; }
+.ds-text-center { text-align: center; }
+.ds-text-right { text-align: right; }
+.ds-font-light { font-weight: 300; }
+.ds-font-normal { font-weight: 400; }
+.ds-font-medium { font-weight: 500; }
+.ds-font-semibold { font-weight: 600; }
+.ds-font-bold { font-weight: 700; }
+.ds-uppercase { text-transform: uppercase; letter-spacing: 0.04em; }
+.ds-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Surface / radius / shadow */
+.ds-bg-surface-1 { background: var(--ds-surface-1); }
+.ds-bg-surface-2 { background: var(--ds-surface-2); }
+.ds-bg-surface-3 { background: var(--ds-surface-3); }
+.ds-rounded-sm { border-radius: var(--ds-radius-sm); }
+.ds-rounded { border-radius: var(--ds-radius-md); }
+.ds-rounded-lg { border-radius: var(--ds-radius-lg); }
+.ds-rounded-xl { border-radius: var(--ds-radius-xl); }
+.ds-rounded-full { border-radius: var(--ds-radius-full); }
+/* Shadows are disabled project-wide (flat theme). These remain as no-ops
+   so existing markup keeps working. */
+.ds-shadow-sm,
+.ds-shadow,
+.ds-shadow-lg,
+.ds-borderless { box-shadow: none; }
+
+/* Layout container */
+.ds-container {
+  width: 100%;
+  max-width: var(--ds-container);
+  margin-inline: auto;
+  padding-left: max(var(--ds-gutter), var(--ds-safe-left));
+  padding-right: max(var(--ds-gutter), var(--ds-safe-right));
+}
+
+/* Accessibility */
+.ds-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+   Responsive helpers
+   Breakpoints: sm 480 · md 768 · lg 1024
+   ========================================================================== */
+
+/* Section header (visual hierarchy) */
+.ds-section-header { display: flex; flex-direction: column; gap: 0.3rem; }
+.ds-section-title {
+  font-size: var(--ds-text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ds-section-desc { font-size: var(--ds-text-sm); color: var(--ds-muted-foreground); }
+
+/* Text size extras */
+.ds-text-3xl { font-size: var(--ds-text-3xl); }
+.ds-text-4xl { font-size: var(--ds-text-4xl); }
+
+/* --- Auto-collapse fixed grids below md (767px) --- */
+@media (max-width: 767px) {
+  .ds-grid-cols-2,
+  .ds-grid-cols-3,
+  .ds-grid-cols-4 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* --- md (<=767px): tablet & phone --- */
+@media (max-width: 767px) {
+  .ds-md-stack { flex-direction: column; align-items: stretch; }
+  .ds-md-cols-1 { grid-template-columns: minmax(0, 1fr); }
+  .ds-md-full { width: 100%; }
+  .ds-md-text-left { text-align: left; }
+  .ds-md-hidden { display: none !important; }
+  .ds-md-wrap { flex-wrap: wrap; }
+}
+
+/* --- sm (<=479px): phone --- */
+@media (max-width: 479px) {
+  .ds-sm-stack { flex-direction: column; align-items: stretch; }
+  .ds-sm-cols-1 { grid-template-columns: minmax(0, 1fr); }
+  .ds-sm-full { width: 100%; }
+  .ds-sm-text-center { text-align: center; }
+  .ds-sm-hidden { display: none !important; }
+}
+
+/* --- Show-only-below helpers --- */
+@media (min-width: 480px) { .ds-below-sm { display: none !important; } }
+@media (min-width: 768px) { .ds-below-md { display: none !important; } }
+@media (min-width: 1024px) { .ds-below-lg { display: none !important; } }
+
+/* --- Show-only-above helpers --- */
+@media (max-width: 479px) { .ds-above-sm { display: none !important; } }
+@media (max-width: 767px) { .ds-above-md { display: none !important; } }
+@media (max-width: 1023px) { .ds-above-lg { display: none !important; } }
