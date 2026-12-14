@@ -1,0 +1,39 @@
+# การติดตั้งและการตั้งค่าระบบ (Installation & Setup)
+
+## 1. ข้อกำหนดของระบบ
+- **PHP 8.1 ขึ้นไป** พร้อม Extension:
+  - `pdo_mysql` (สำหรับ MariaDB/MySQL) หรือ `pdo_sqlite` (สำหรับโหมดไฟล์ SQLite)
+  - `mbstring` (จัดการข้อความภาษาไทย)
+  - `zip` (`ZipArchive` สำหรับสร้างและอ่านไฟล์ `.xlsx`)
+- **ฐานข้อมูล:** MariaDB 10.6+ หรือ MySQL 8.0+ (ไม่บังคับ หากไม่กำหนด `DB_NAME` ระบบจะสร้างและใช้ `php/storage/ita_stats.sqlite` อัตโนมัติ)
+
+## 2. ตัวแปรสภาพแวดล้อม (Environment Variables)
+
+| ตัวแปร | ค่าเริ่มต้น | คำอธิบาย |
+| --- | --- | --- |
+| `DB_NAME` | `""` | ชื่อฐานข้อมูล MariaDB/MySQL (เว้นว่างเพื่อใช้ SQLite) |
+| `DB_HOST` | `127.0.0.1` | Host ของฐานข้อมูล |
+| `DB_PORT` | `3306` | Port ของฐานข้อมูล |
+| `DB_USER` | `root` | ชื่อผู้ใช้ฐานข้อมูล |
+| `DB_PASS` | `""` | รหัสผ่านฐานข้อมูล |
+
+## 3. การรันบนเครื่อง Local (Windows PowerShell)
+
+```powershell
+$env:DB_HOST = "127.0.0.1"
+$env:DB_PORT = "3306"
+$env:DB_USER = "datastorm"
+$env:DB_PASS = "datastorm"
+$env:DB_NAME = "datastorm"
+php -S 127.0.0.1:9090 -t .
+```
+
+เปิดเบราว์เซอร์ไปที่ `http://127.0.0.1:9090` ผู้ใช้ที่สมัครสมาชิกเป็นคนแรกของระบบจะได้รับสิทธิ์ `admin` โดยอัตโนมัติ
+
+## 4. การ Build ไฟล์ Asset (`src/` → `dist/`)
+
+เมื่อแก้ไขไฟล์ CSS หรือ JS ใน `src/` ให้รันคำสั่งด้านล่างเพื่อรวมไฟล์ไปยัง `dist/datastorm.css` และ `dist/datastorm.js`:
+
+```bash
+./build.sh
+```

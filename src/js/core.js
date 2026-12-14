@@ -83,9 +83,10 @@
     },
     /** Follow the OS unless the user has made a choice. */
     followSystem: function () {
+      if (document.documentElement.hasAttribute("data-theme-lock")) return;
       var stored = null;
       try { stored = window.localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
-      applyTheme(stored || "dark");
+      applyTheme(stored || document.documentElement.getAttribute("data-theme") || "dark");
       if (media && media.addEventListener) {
         media.addEventListener("change", function () {
           var s = null;
@@ -184,4 +185,63 @@
     var el = typeof target === "string" ? utils.qs(target) : target;
     if (el && el.dsClose) el.dsClose();
   };
+
+  /* ------------------------------------------------ mobile sidebar drawer */
+  function initMobileSidebar() {
+    var sidebar = document.querySelector(".ds-ent-sidebar");
+    if (!sidebar) return;
+
+    var backdrop = document.querySelector(".ds-ent-backdrop");
+    if (!backdrop) {
+      backdrop = document.createElement("div");
+      backdrop.className = "ds-ent-backdrop";
+      backdrop.setAttribute("aria-hidden", "true");
+      document.body.appendChild(backdrop);
+    }
+
+    if (!sidebar.querySelector(".ds-ent-sidebar__mobile-head")) {
+      var head = document.createElement("div");
+      head.className = "ds-ent-sidebar__mobile-head";
+      head.innerHTML = '<span class="ds-ent-brand">DATASTORM</span>' +
+        '<button type="button" class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon" data-ds-sidebar-close aria-label="ปิดเมนู">' +
+        '<svg class="ds-icon ds-icon--sm" aria-hidden="true"><use href="#ds-i-x"></use></svg></button>';
+      sidebar.insertBefore(head, sidebar.firstChild);
+    }
+
+    function setOpen(open) {
+      document.body.classList.toggle("ds-sidebar-open", open);
+      document.querySelectorAll("[data-ds-sidebar-toggle]").forEach(function (btn) {
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+    }
+
+    document.addEventListener("click", function (e) {
+      if (e.target.closest("[data-ds-sidebar-toggle]")) {
+        e.preventDefault();
+        setOpen(!document.body.classList.contains("ds-sidebar-open"));
+      } else if (e.target.closest("[data-ds-sidebar-close]") || e.target === backdrop) {
+        setOpen(false);
+      } else if (document.body.classList.contains("ds-sidebar-open") && e.target.closest(".ds-ent-sidebar a")) {
+        setOpen(false);
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && document.body.classList.contains("ds-sidebar-open")) {
+        setOpen(false);
+      }
+    });
+
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 767 && document.body.classList.contains("ds-sidebar-open")) {
+        setOpen(false);
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initMobileSidebar);
+  } else {
+    initMobileSidebar();
+  }
 })(window, document);

@@ -21,6 +21,8 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/XlsxFormulas.php';
+
 final class CsvToMysql
 {
     private ?PDO $pdo;
@@ -28,6 +30,24 @@ final class CsvToMysql
     private array $options;
     /** @var array<int,array<string,mixed>> */
     private array $columns = [];
+    /** @var array<int,string> original header labels, aligned with $columns */
+    private array $labels = [];
+
+    /* Workbook context, alive only while an .xlsx is being read. */
+    private ?ZipArchive $xlsxZip = null;
+    private ?XlsxFormulas $xlsxEngine = null;
+    /** @var array<int,string> */
+    private array $xlsxShared = [];
+    /** @var array<int,bool> */
+    private array $xlsxDateStyles = [];
+    /** @var array<int,array{name:string,path:string}> */
+    private array $xlsxSheetList = [];
+    /** @var array<string,array{values:array<int,array<int,string>>,formulas:array<int,array<int,string>>}> */
+    private array $xlsxSheetCache = [];
+    /** @var array<string,string> computed cell values, keyed sheet!row,col */
+    private array $xlsxMemo = [];
+    /** @var array<string,true> cells currently being computed (circular refs) */
+    private array $xlsxBusy = [];
 
     public const DEFAULTS = [
         'table'         => null,      // required
@@ -37,6 +57,7 @@ final class CsvToMysql
         'escape'        => '\\',
         'encoding'      => 'auto',    // auto|UTF-8|UTF-16|...
         'hasHeader'     => true,
+        'sheet'         => null,      // null = first sheet | sheet index | sheet name
         'primaryKey'    => 'id',      // 'id' | column name | null (none)
         'ifExists'      => 'fail',    // fail|drop|truncate|append
         'batchSize'     => 500,
@@ -50,6 +71,7 @@ final class CsvToMysql
         'addTimestamps' => false,     // adds created_at / updated_at
         'dialect'       => 'mysql',   // mysql|sqlite (sqlite for testing)
         'dryRun'        => false,
+        'returnRows'    => false,
     ];
 
     public function __construct(?PDO $pdo = null, array $options = [])
@@ -70,20 +92,66 @@ final class CsvToMysql
         $columns = $this->buildColumns($headers, $rows);
         $sample = array_slice($rows, 0, 10);
         return [
-            'table'     => $this->options['table'],
-            'format'    => $meta['format'] ?? null,
-            'delimiter' => $meta['delimiter'],
-            'encoding'  => $meta['encoding'],
-            'headers'   => $headers,
-            'columns'   => $columns,
-            'ddl'       => $this->createTableSql($columns),
-            'rowsRead'  => count($rows),
-            'sample'    => $sample,
+            'table'          => $this->options['table'],
+            'format'         => $meta['format'] ?? null,
+            'sheet'          => $meta['sheet'] ?? null,
+            'delimiter'      => $meta['delimiter'],
+            'encoding'       => $meta['encoding'],
+            'headers'        => $headers,
+            'columns'        => $columns,
+            'ddl'            => $this->createTableSql($columns),
+            'rowsRead'       => count($rows),
+            'sample'         => $sample,
+            'formulas'       => $meta['formulas'] ?? [],
+            'formulaStats'   => $meta['formulaStats'] ?? null,
+            'formulaRecords' => $meta['formulaRecords'] ?? [],
+            'formulaRowBase' => $meta['formulaRowBase'] ?? null,
+            'formulaColMap'  => $meta['formulaColMap'] ?? null,
+            'formulaSheets'  => $meta['formulaSheets'] ?? null,
         ];
     }
 
-    /** Import the CSV into the configured table. Returns a summary array. */
+    /**
+     * Worksheet names inside an .xlsx workbook, in workbook order.
+     * Returns [] for formats without worksheets (csv/tsv/json/ods) and for
+     * files that cannot be opened as a zip archive.
+     *
+     * @return array<int,string>
+     */
+    public function sheets(string $path): array
+    {
+        if (!is_file($path) || !is_readable($path) || !class_exists('ZipArchive')) {
+            return [];
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            return [];
+        }
+        try {
+            if ($zip->locateName('xl/workbook.xml') === false) {
+                return [];
+            }
+            return array_map(static fn (array $s): string => (string) $s['name'], $this->xlsxSheets($zip));
+        } finally {
+            $zip->close();
+        }
+    }
+
+    /**
+     * Import the file into the configured table. When the workbook option
+     * "sheet" is "all", every sheet is imported into its own table and the
+     * return value is ['multi' => true, 'results' => [summary, ...]].
+     */
     public function import(string $path): array
+    {
+        if (($this->options['sheet'] ?? null) === 'all') {
+            return $this->importAllSheets($path);
+        }
+        return $this->importOne($path);
+    }
+
+    /** Import a single table from a file. */
+    private function importOne(string $path): array
     {
         $started = microtime(true);
         [$headers, $rows, $meta] = $this->readFile($path);
@@ -92,19 +160,29 @@ final class CsvToMysql
         $ddl = $this->createTableSql($columns);
 
         $result = [
-            'table'        => $this->options['table'],
-            'format'       => $meta['format'] ?? null,
-            'delimiter'    => $meta['delimiter'],
-            'encoding'     => $meta['encoding'],
-            'columns'      => $columns,
-            'ddl'          => $ddl,
-            'rowsRead'     => count($rows),
-            'rowsInserted' => 0,
-            'rowsSkipped'  => 0,
-            'sample'       => array_slice($rows, 0, 10),
-            'dryRun'       => $this->options['dryRun'] || $this->pdo === null,
-            'duration'     => 0.0,
+            'table'          => $this->options['table'],
+            'format'         => $meta['format'] ?? null,
+            'sheet'          => $meta['sheet'] ?? null,
+            'delimiter'      => $meta['delimiter'],
+            'encoding'       => $meta['encoding'],
+            'columns'        => $columns,
+            'ddl'            => $ddl,
+            'rowsRead'       => count($rows),
+            'rowsInserted'   => 0,
+            'rowsSkipped'    => 0,
+            'sample'         => array_slice($rows, 0, 10),
+            'formulas'       => $meta['formulas'] ?? [],
+            'formulaStats'   => $meta['formulaStats'] ?? null,
+            'formulaRecords' => $meta['formulaRecords'] ?? [],
+            'formulaRowBase' => $meta['formulaRowBase'] ?? null,
+            'formulaColMap'  => $meta['formulaColMap'] ?? null,
+            'formulaSheets'  => $meta['formulaSheets'] ?? null,
+            'dryRun'         => $this->options['dryRun'] || $this->pdo === null,
+            'duration'       => 0.0,
         ];
+        if (!empty($this->options['returnRows'])) {
+            $result['rows'] = $rows;
+        }
 
         if ($result['dryRun']) {
             $result['duration'] = round(microtime(true) - $started, 3);
@@ -121,22 +199,29 @@ final class CsvToMysql
         $this->pdo->beginTransaction();
         try {
             foreach (array_chunk($rows, $chunkSize) as $chunk) {
-                $sql = $this->insertSql($insertCols, count($chunk));
-                $stmt = $this->pdo->prepare($sql);
-                $flat = [];
+                // Drop blank rows before building the statement: the number of
+                // placeholders must match the number of bound values exactly.
+                $insertRows = [];
                 foreach ($chunk as $row) {
                     if ($this->options['skipEmptyRows'] && $this->isBlankRow($row, $headers)) {
                         $result['rowsSkipped']++;
                         continue;
                     }
+                    $insertRows[] = $row;
+                }
+                if (!$insertRows) {
+                    continue;
+                }
+
+                $stmt = $this->pdo->prepare($this->insertSql($insertCols, count($insertRows)));
+                $flat = [];
+                foreach ($insertRows as $row) {
                     for ($i = 0; $i < count($insertCols); $i++) {
                         $flat[] = $this->castValue($row[$i] ?? null, $types[$i]);
                     }
                 }
-                if ($flat) {
-                    $stmt->execute($flat);
-                    $result['rowsInserted'] += (int) (count($flat) / count($insertCols));
-                }
+                $stmt->execute($flat);
+                $result['rowsInserted'] += count($insertRows);
             }
             $this->pdo->commit();
         } catch (Throwable $e) {
@@ -148,6 +233,70 @@ final class CsvToMysql
 
         $result['duration'] = round(microtime(true) - $started, 3);
         return $result;
+    }
+
+    /**
+     * Import every worksheet of an .xlsx workbook into its own table.
+     * Table names are the base name plus the year found in the sheet name
+     * (e.g. stats -> stats_2569) so each yearly report stays intact and
+     * sheets with different layouts never get mixed together.
+     */
+    private function importAllSheets(string $path): array
+    {
+        if ($this->detectFormat($path) !== 'xlsx') {
+            throw new RuntimeException('Importing every sheet is only supported for .xlsx workbooks.');
+        }
+        if (!class_exists('ZipArchive')) {
+            throw new RuntimeException('The PHP zip extension is required to read .xlsx files.');
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw new RuntimeException("Cannot open .xlsx archive: {$path}");
+        }
+        try {
+            $sheets = $this->xlsxSheets($zip);
+        } finally {
+            $zip->close();
+        }
+        if (!$sheets) {
+            throw new RuntimeException('No worksheets found inside the .xlsx workbook.');
+        }
+
+        $results = [];
+        $used = [];
+        foreach ($sheets as $index => $sheet) {
+            $options = $this->options;
+            $options['sheet'] = $index + 1; // 1-based sheet index
+            $options['table'] = $this->sheetTableName((string) $this->options['table'], (string) $sheet['name'], $index, $used);
+            $results[] = (new self($this->pdo, $options))->importOne($path);
+        }
+
+        return [
+            'multi'   => true,
+            'format'  => 'xlsx',
+            'sheets'  => array_map(static fn (array $s): string => (string) $s['name'], $sheets),
+            'results' => $results,
+        ];
+    }
+
+    /** @param array<string,bool> $used */
+    private function sheetTableName(string $base, string $sheetName, int $index, array &$used): string
+    {
+        $suffix = '';
+        if (preg_match('/(\d{2,4})/u', $sheetName, $m)) {
+            $suffix = $m[1];
+        }
+        if ($suffix === '') {
+            $suffix = 's' . ($index + 1);
+        }
+        $base = mb_substr($base, 0, 55, 'UTF-8');
+        $candidate = $base . '_' . $suffix;
+        $n = 2;
+        while (isset($used[$candidate])) {
+            $candidate = $base . '_' . $suffix . '_' . $n++;
+        }
+        $used[$candidate] = true;
+        return $candidate;
     }
 
     /* ============================================================ parsing */
@@ -224,24 +373,52 @@ final class CsvToMysql
         return $this->buildTable($rawRows, ['format' => 'csv', 'delimiter' => $delimiter, 'encoding' => $encoding]);
     }
 
-    /** Turn a raw matrix into [headers, rows, meta] with header normalisation. */
-    private function buildTable(array $matrix, array $meta): array
+    /**
+     * Turn a raw matrix into [headers, rows, meta] with header normalisation.
+     *
+     * @param array<int,array<int,string>> $matrix
+     * @param array<string,mixed>          $meta
+     * @param array{cells:array<int,array<int,string>>,records:array<int,array<string,mixed>>,stats:array<string,mixed>}|null $formulas
+     *        formula layer in matrix coordinates, re-based onto the returned rows
+     */
+    private function buildTable(array $matrix, array $meta, ?array $formulas = null): array
     {
-        $matrix = array_values(array_filter($matrix, static fn ($r) => is_array($r)));
+        $matrix = array_filter($matrix, static fn ($r) => is_array($r));
+        $rowKeys = array_keys($matrix);
+        $matrix = array_values($matrix);
         $maxRows = (int) $this->options['maxRows'];
         if ($maxRows > 0 && count($matrix) > $maxRows) {
             $matrix = array_slice($matrix, 0, $maxRows);
+            $rowKeys = array_slice($rowKeys, 0, $maxRows);
         }
         if (!$matrix) {
             return [[], [], $meta];
         }
 
+        // Spreadsheets commonly carry empty spacer columns (A/B) next to the
+        // real table. Drop columns that hold no value at all so they do not
+        // turn into meaningless column_N fields.
+        $colMap = null;
+        if (in_array($meta['format'] ?? '', ['xlsx', 'ods'], true)) {
+            $matrix = $this->dropEmptyColumns($matrix, $colMap);
+        }
+
         if ($this->options['hasHeader']) {
-            $headers = $this->normalizeHeaders(array_map(static fn ($v) => (string) $v, $matrix[0]));
-            $rows = array_slice($matrix, 1);
+            $width = 0;
+            foreach ($matrix as $r) {
+                $width = max($width, count($r));
+            }
+            $headerIndex = $this->detectHeaderRow($matrix, $width);
+            $rawHeader = $this->flattenHeader($matrix, $headerIndex, $width);
+            $this->labels = $rawHeader;
+            $headers = $this->normalizeHeaders($rawHeader);
+            $rows = array_slice($matrix, $headerIndex + 1);
+            $firstRow = $headerIndex + 1;
         } else {
+            $this->labels = [];
             $headers = $this->normalizeHeaders(array_map(static fn ($i) => 'column_' . ($i + 1), array_keys($matrix[0])));
             $rows = $matrix;
+            $firstRow = 0;
         }
 
         $width = count($headers);
@@ -253,7 +430,211 @@ final class CsvToMysql
             return array_map(static fn ($v) => $v === null ? '' : (string) $v, $r);
         }, $rows);
 
-        return [$headers, array_values($rows), $meta];
+        $rows = array_values($rows);
+        if ($formulas !== null) {
+            $rebased = $this->rebaseFormulas($formulas['cells'], $rowKeys, $colMap, $firstRow, $width);
+            $meta['formulas'] = $rebased['cells'];
+            // Where those formulas sit: the viewer shows the table with a header
+            // row and (live queries) an id column, so to make a formula usable it
+            // must know the workbook row/column its references point at.
+            $meta['formulaRowBase'] = $rebased['base'];
+            $meta['formulaColMap'] = $colMap;
+            $meta['formulaRecords'] = $formulas['records'];
+            $meta['formulaStats'] = $formulas['stats'];
+            // Cross-sheet formulas need the other worksheets' cells to run.
+            $meta['formulaSheets'] = ($formulas['external'] ?? []) ?: null;
+        }
+
+        return [$headers, $rows, $meta];
+    }
+
+    /**
+     * Move the formula layer from raw worksheet coordinates onto the imported
+     * table: rows the header detection dropped are gone, and columns removed
+     * as empty spacers shift the rest left.
+     *
+     * @param array<int,array<int,string>> $cells row => col => formula
+     * @param array<int,int>               $rowKeys raw row keys, in matrix order
+     * @param array<int,int>|null          $colMap  raw column => column after dropping empties
+     * @return array{cells:array<int,array<int,string>>,base:int}
+     *         table row => column => '=FORMULA', and the worksheet row number
+     *         (1-based, as formulas write it) that table row 0 came from.
+     */
+    private function rebaseFormulas(array $cells, array $rowKeys, ?array $colMap, int $firstRow, int $width): array
+    {
+        $position = array_flip($rowKeys);
+        $view = [];
+        $base = 0;
+        foreach ($cells as $rawRow => $columns) {
+            $matrixRow = $position[$rawRow] ?? null;
+            if ($matrixRow === null) {
+                continue;
+            }
+            $dataRow = $matrixRow - $firstRow;
+            if ($dataRow < 0) {
+                continue;
+            }
+            // A formula keeps the worksheet's row numbers, so this is what turns
+            // "D3" into a row of the table.
+            if ($base === 0) {
+                $base = ((int) $rawRow + 1) - $dataRow;
+            }
+            foreach ($columns as $rawCol => $formula) {
+                $col = $colMap === null ? (int) $rawCol : ($colMap[$rawCol] ?? null);
+                if ($col === null || $col >= $width) {
+                    continue;
+                }
+                $text = (string) $formula;
+                $view[$dataRow][$col] = str_starts_with($text, '=') ? $text : '=' . $text;
+            }
+        }
+        ksort($view);
+        return ['cells' => $view, 'base' => $base];
+    }
+
+    /**
+     * Flatten a two-level spreadsheet header into one row:
+     *   - blanks borrow the nearest value above them (merged group labels),
+     *   - duplicated labels are prefixed with their group label so months of
+     *     two fiscal years stay distinguishable.
+     *
+     * @param array<int,array<int,string>> $matrix
+     * @return array<int,string>
+     */
+    private function flattenHeader(array $matrix, int $headerIndex, int $width): array
+    {
+        $labels = [];
+        for ($c = 0; $c < $width; $c++) {
+            $labels[$c] = trim((string) ($matrix[$headerIndex][$c] ?? ''));
+        }
+        for ($c = 0; $c < $width; $c++) {
+            if ($labels[$c] !== '') {
+                continue;
+            }
+            for ($r = $headerIndex - 1; $r >= 0; $r--) {
+                $value = trim((string) ($matrix[$r][$c] ?? ''));
+                if ($value !== '') {
+                    $labels[$c] = $value;
+                    break;
+                }
+            }
+        }
+        $counts = array_count_values(array_filter($labels, static fn (string $v): bool => $v !== ''));
+        foreach ($labels as $c => $label) {
+            if ($label === '' || ($counts[$label] ?? 0) < 2) {
+                continue;
+            }
+            for ($r = $headerIndex - 1; $r >= 0; $r--) {
+                $group = trim((string) ($matrix[$r][$c] ?? ''));
+                if ($group === '' || $group === $label) {
+                    continue;
+                }
+                $labels[$c] = $group . ' ' . $label;
+                break;
+            }
+        }
+        return $labels;
+    }
+
+    /**
+     * Remove columns that contain no value in any row.
+     *
+     * @param array<int,array<int,string>> $matrix
+     * @param array<int,int>|null          $colMap filled with old column => new column
+     * @return array<int,array<int,string>>
+     */
+    private function dropEmptyColumns(array $matrix, ?array &$colMap = null): array
+    {
+        $width = 0;
+        foreach ($matrix as $row) {
+            $width = max($width, count($row));
+        }
+        if ($width === 0) {
+            return $matrix;
+        }
+        $keep = [];
+        for ($c = 0; $c < $width; $c++) {
+            foreach ($matrix as $row) {
+                if (isset($row[$c]) && trim((string) $row[$c]) !== '') {
+                    $keep[$c] = true;
+                    break;
+                }
+            }
+        }
+        if (count($keep) === $width) {
+            return $matrix;
+        }
+        $map = [];
+        $next = 0;
+        for ($c = 0; $c < $width; $c++) {
+            if (isset($keep[$c])) {
+                $map[$c] = $next++;
+            }
+        }
+        $colMap = $map;
+        $out = [];
+        foreach ($matrix as $row) {
+            $line = [];
+            for ($c = 0; $c < $width; $c++) {
+                if (isset($keep[$c])) {
+                    $line[] = $row[$c] ?? '';
+                }
+            }
+            $out[] = $line;
+        }
+        return $out;
+    }
+
+    /**
+     * Pick the header row. Spreadsheets often start with a sparse title row
+     * (merged cells, a year, a total) before the real column labels, so use
+     * the first row that is mostly filled with distinct text rather than
+     * numbers. A merged title repeated across the width is skipped too.
+     *
+     * @param array<int,array<int,string>> $matrix
+     */
+    private function detectHeaderRow(array $matrix, int $width): int
+    {
+        if ($width < 2) {
+            return 0;
+        }
+        $look = min(count($matrix), 25);
+        $minCells = max(2, (int) ceil($width / 2));
+
+        for ($i = 0; $i < $look; $i++) {
+            $values = [];
+            foreach ($matrix[$i] as $v) {
+                $v = trim((string) $v);
+                if ($v !== '') {
+                    $values[] = $v;
+                }
+            }
+            $nonEmpty = count($values);
+            if ($nonEmpty < $minCells) {
+                continue;
+            }
+            $text = count(array_filter($values, static fn (string $v): bool => !is_numeric(str_replace([',', ' '], '', $v))));
+            if ($text * 2 < $nonEmpty) {
+                continue;
+            }
+            // A title/group cell merged across many columns repeats the same
+            // string; a real header row has mostly distinct labels.
+            $distinct = count(array_unique($values));
+            if ($distinct < max(2, (int) ceil($nonEmpty * 0.6))) {
+                continue;
+            }
+            return $i;
+        }
+
+        // Fallback: the first row with any content at all.
+        for ($i = 0; $i < $look; $i++) {
+            foreach ($matrix[$i] as $v) {
+                if (trim((string) $v) !== '') {
+                    return $i;
+                }
+            }
+        }
+        return 0;
     }
 
     /* ------------------------------------------------------------ xlsx */
@@ -268,52 +649,106 @@ final class CsvToMysql
         if ($zip->open($path) !== true) {
             throw new RuntimeException("Cannot open .xlsx archive: {$path}");
         }
+        $this->xlsxZip = $zip;
+        $this->xlsxSheetCache = [];
+        $this->xlsxMemo = [];
+        $this->xlsxBusy = [];
+        $this->xlsxEngine = new XlsxFormulas(fn (string $sheet, int $r, int $c) => $this->xlsxFormulaCell($sheet, $r, $c));
         try {
-            $shared = $this->xlsxSharedStrings($zip);
-            $dateStyles = $this->xlsxDateStyles($zip);
-            $sheetPath = $this->xlsxFirstSheetPath($zip);
-            $xml = $zip->getFromName($sheetPath);
-            if ($xml === false) {
-                throw new RuntimeException("Worksheet not found inside .xlsx ({$sheetPath}).");
+            $this->xlsxShared = $this->xlsxSharedStrings($zip);
+            $this->xlsxDateStyles = $this->xlsxDateStyles($zip);
+            $this->xlsxSheetList = $this->xlsxSheets($zip);
+            $wanted = $this->options['sheet'] ?? null;
+            // "all" is handled by import(); for a preview just show the first sheet.
+            $sheet = ($wanted === 'all') ? ($this->xlsxSheetList[0] ?? null) : $this->resolveSheet($this->xlsxSheetList, $wanted);
+            if ($sheet === null) {
+                throw new RuntimeException('No worksheets found inside the .xlsx workbook.');
             }
-            $matrix = $this->xlsxSheetToMatrix($xml, $shared, $dateStyles);
+            $data = $this->xlsxSheetData((string) $sheet['name']);
+            // Formula cells without a cached result are filled in place, and the
+            // cells that do have one are checked against our own evaluation.
+            $formulas = $this->xlsxFormulaLayer((string) $sheet['name'], $data);
         } finally {
             $zip->close();
+            $this->xlsxZip = null;
+            $this->xlsxEngine = null;
         }
-        return $this->buildTable($matrix, ['format' => 'xlsx', 'delimiter' => null, 'encoding' => 'UTF-8']);
+        return $this->buildTable($data['values'], [
+            'format'    => 'xlsx',
+            'delimiter' => null,
+            'encoding'  => 'UTF-8',
+            'sheet'     => $sheet['name'],
+            'sheets'    => array_map(static fn (array $s): string => (string) $s['name'], $this->xlsxSheetList),
+        ], $formulas);
     }
 
-    private function xlsxFirstSheetPath(ZipArchive $zip): string
+    /**
+     * Ordered worksheet list from workbook.xml + relationships.
+     *
+     * @return array<int,array{name:string,path:string}>
+     */
+    private function xlsxSheets(ZipArchive $zip): array
     {
-        $path = 'xl/worksheets/sheet1.xml';
         $wb = $zip->getFromName('xl/workbook.xml');
-        $rels = $zip->getFromName('xl/_rels/workbook.xml.rels');
-        if ($wb === false || $rels === false) {
-            return $path;
+        if ($wb === false) {
+            return [];
         }
         $dom = new DOMDocument();
         if (!@$dom->loadXML($wb)) {
-            return $path;
+            return [];
         }
-        $sheets = $dom->getElementsByTagName('sheet');
-        if (!$sheets->length) {
-            return $path;
-        }
-        $rid = $sheets->item(0)->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
-        if ($rid === '') {
-            return $path;
-        }
-        $rd = new DOMDocument();
-        if (!@$rd->loadXML($rels)) {
-            return $path;
-        }
-        foreach ($rd->getElementsByTagName('Relationship') as $rel) {
-            if ($rel->getAttribute('Id') === $rid) {
-                $target = $rel->getAttribute('Target');
-                return str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/' . ltrim($target, '/');
+        $targets = [];
+        $rels = $zip->getFromName('xl/_rels/workbook.xml.rels');
+        if ($rels !== false) {
+            $rd = new DOMDocument();
+            if (@$rd->loadXML($rels)) {
+                foreach ($rd->getElementsByTagName('Relationship') as $rel) {
+                    $targets[$rel->getAttribute('Id')] = $rel->getAttribute('Target');
+                }
             }
         }
-        return $path;
+        $out = [];
+        $fallback = 0;
+        foreach ($dom->getElementsByTagName('sheet') as $sheet) {
+            $name = $sheet->getAttribute('name');
+            $rid = $sheet->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+            $target = $targets[$rid] ?? ('worksheets/sheet' . (++$fallback) . '.xml');
+            $out[] = [
+                'name' => $name,
+                'path' => str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/' . ltrim($target, '/'),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Pick a sheet by 1-based index or by name.
+     *
+     * @param array<int,array{name:string,path:string}> $sheets
+     * @return array{name:string,path:string}|null
+     */
+    private function resolveSheet(array $sheets, $wanted): ?array
+    {
+        if (!$sheets) {
+            return null;
+        }
+        if ($wanted === null || $wanted === '' || $wanted === 'first' || $wanted === 0 || $wanted === '0') {
+            return $sheets[0];
+        }
+        if (is_int($wanted) || (is_string($wanted) && preg_match('/^\d+$/', trim($wanted)) === 1)) {
+            $index = max(1, (int) $wanted) - 1;
+            if (!isset($sheets[$index])) {
+                throw new RuntimeException('Sheet #' . $wanted . ' does not exist — the workbook has ' . count($sheets) . ' sheet(s).');
+            }
+            return $sheets[$index];
+        }
+        $needle = mb_strtolower(trim((string) $wanted), 'UTF-8');
+        foreach ($sheets as $sheet) {
+            if (mb_strtolower(trim($sheet['name']), 'UTF-8') === $needle) {
+                return $sheet;
+            }
+        }
+        throw new RuntimeException('Sheet "' . $wanted . '" not found. Available: ' . implode(', ', array_column($sheets, 'name')));
     }
 
     /** @return array<int,string> */
@@ -385,6 +820,7 @@ final class CsvToMysql
             $autoRow = $rowIndex + 1;
             $cells = [];
             $autoCol = 0;
+            $hasFormula = false;
             foreach ($rowEl->getElementsByTagName('c') as $c) {
                 $ref = $c->getAttribute('r');
                 $col = $ref !== '' ? $this->xlsxColIndex($ref) : $autoCol;
@@ -393,6 +829,12 @@ final class CsvToMysql
                 $style = (int) $c->getAttribute('s');
                 $vEl = $c->getElementsByTagName('v')->item(0);
                 $val = $vEl ? $vEl->textContent : '';
+                if ($vEl === null && $c->getElementsByTagName('f')->item(0) !== null) {
+                    // A formula whose result Excel did not cache: the cell is
+                    // empty for now, but the row must survive so the formula
+                    // layer can fill it instead of dropping the whole row.
+                    $hasFormula = true;
+                }
                 if ($type === 's') {
                     $val = $shared[(int) $val] ?? '';
                 } elseif ($type === 'inlineStr') {
@@ -407,22 +849,60 @@ final class CsvToMysql
                 }
                 $cells[$col] = $val;
             }
-            if ($cells) {
-                $maxCol = max(array_keys($cells));
-                $row = [];
-                for ($i = 0; $i <= $maxCol; $i++) {
-                    $row[] = $cells[$i] ?? '';
+            // Excel writes style-only cells (no <v>) far below the data, which
+            // would otherwise turn a 45-row report into 1000+ blank rows.
+            $hasValue = $hasFormula;
+            foreach ($cells as $v) {
+                if (trim((string) $v) !== '') {
+                    $hasValue = true;
+                    break;
                 }
-                $rows[$rowIndex] = $row;
+            }
+            if ($hasValue) {
+                $rows[$rowIndex] = $cells;
             }
         }
         if (!$rows) {
             return [];
         }
+
+        // Excel keeps only the top-left value of a merged range. Spread it
+        // across the range: grouped headers (months under one title) and
+        // merged category cells then survive as ordinary flat values.
+        foreach ($dom->getElementsByTagName('mergeCell') as $merge) {
+            $ref = $merge->getAttribute('ref');
+            if (!preg_match('/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i', $ref, $m)) {
+                continue;
+            }
+            $r1 = (int) $m[2] - 1;
+            $r2 = (int) $m[4] - 1;
+            $c1 = $this->xlsxColIndex($m[1]);
+            $c2 = $this->xlsxColIndex($m[3]);
+            $value = $rows[$r1][$c1] ?? '';
+            if ($value === '') {
+                continue;
+            }
+            for ($r = $r1; $r <= $r2; $r++) {
+                for ($c = $c1; $c <= $c2; $c++) {
+                    if (!isset($rows[$r][$c]) || $rows[$r][$c] === '') {
+                        $rows[$r][$c] = $value;
+                    }
+                }
+            }
+        }
+
         $maxRow = max(array_keys($rows));
+        $maxCol = 0;
+        foreach ($rows as $cells) {
+            $maxCol = max($maxCol, max(array_keys($cells)));
+        }
         $matrix = [];
         for ($i = 0; $i <= $maxRow; $i++) {
-            $matrix[] = $rows[$i] ?? [];
+            $row = [];
+            for ($c = 0; $c <= $maxCol; $c++) {
+                $row[] = $rows[$i][$c] ?? '';
+            }
+            $matrix[] = $row;
         }
         return $matrix;
     }
@@ -456,6 +936,374 @@ final class CsvToMysql
             return $dt->format('H:i:s');
         }
         return $frac > 0 ? $dt->format('Y-m-d H:i:s') : $dt->format('Y-m-d');
+    }
+
+    /* --------------------------------------------------------- xlsx formulas */
+
+    /**
+     * Values and formulas of one worksheet, parsed once per workbook.
+     *
+     * @return array{values:array<int,array<int,string>>,formulas:array<int,array<int,string>>}
+     */
+    private function xlsxSheetData(string $name): array
+    {
+        $key = mb_strtolower(trim($name), 'UTF-8');
+        if (isset($this->xlsxSheetCache[$key])) {
+            return $this->xlsxSheetCache[$key];
+        }
+        if ($this->xlsxZip === null) {
+            throw new RuntimeException('No open workbook while reading sheet "' . $name . '".');
+        }
+        $path = null;
+        foreach ($this->xlsxSheetList as $sheet) {
+            if (mb_strtolower(trim((string) $sheet['name']), 'UTF-8') === $key) {
+                $path = (string) $sheet['path'];
+                break;
+            }
+        }
+        if ($path === null) {
+            throw new RuntimeException('Sheet "' . $name . '" not found inside the .xlsx workbook.');
+        }
+        $xml = $this->xlsxZip->getFromName($path);
+        if ($xml === false) {
+            throw new RuntimeException("Worksheet not found inside .xlsx ({$path}).");
+        }
+        return $this->xlsxSheetCache[$key] = [
+            'values'   => $this->xlsxSheetToMatrix($xml, $this->xlsxShared, $this->xlsxDateStyles),
+            'formulas' => $this->xlsxSheetFormulas($xml),
+        ];
+    }
+
+    /**
+     * Formula text of every formula cell, keyed by 0-based row/column.
+     * Cells of a shared formula only carry an index — the text lives on the
+     * master cell and relative refs shift with the distance from it.
+     *
+     * @return array<int,array<int,string>>
+     */
+    private function xlsxSheetFormulas(string $xml): array
+    {
+        $dom = new DOMDocument();
+        if (!@$dom->loadXML($xml)) {
+            return [];
+        }
+        /** @var array<string,array{row:int,col:int,text:string}> $masters */
+        $masters = [];
+        $pending = [];
+        $out = [];
+        $autoRow = 0;
+        foreach ($dom->getElementsByTagName('row') as $rowEl) {
+            $rowNumber = (int) $rowEl->getAttribute('r');
+            $rowIndex = $rowNumber > 0 ? $rowNumber - 1 : $autoRow;
+            $autoRow = $rowIndex + 1;
+            $autoCol = 0;
+            foreach ($rowEl->getElementsByTagName('c') as $cell) {
+                $ref = $cell->getAttribute('r');
+                $col = $ref !== '' ? $this->xlsxColIndex($ref) : $autoCol;
+                $autoCol = $col + 1;
+                $fEl = $cell->getElementsByTagName('f')->item(0);
+                if ($fEl === null) {
+                    continue;
+                }
+                $text = trim($fEl->textContent);
+                $shared = $fEl->getAttribute('t') === 'shared';
+                if ($shared && $text === '') {
+                    $pending[] = ['si' => $fEl->getAttribute('si'), 'row' => $rowIndex, 'col' => $col];
+                    continue;
+                }
+                if ($shared) {
+                    $masters[$fEl->getAttribute('si')] = ['row' => $rowIndex, 'col' => $col, 'text' => $text];
+                }
+                $out[$rowIndex][$col] = $text;
+            }
+        }
+        foreach ($pending as $child) {
+            $master = $masters[$child['si']] ?? null;
+            if ($master === null) {
+                continue;
+            }
+            $out[$child['row']][$child['col']] = XlsxFormulas::shift(
+                $master['text'],
+                $child['row'] - $master['row'],
+                $child['col'] - $master['col']
+            );
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /**
+     * Evaluate the sheet's formulas and fill the cells Excel left without a
+     * cached result, so a formula-only workbook imports with numbers instead
+     * of blanks. Cached values stay authoritative — our result only replaces
+     * them when Excel wrote none, and differences are reported.
+     *
+     * @param array{values:array<int,array<int,string>>,formulas:array<int,array<int,string>>} $data filled in place
+     * @return array{cells:array<int,array<int,string>>,records:array<int,array<string,mixed>>,stats:array<string,mixed>}
+     */
+    private function xlsxFormulaLayer(string $sheetName, array &$data): array
+    {
+        $records = [];
+        $mismatches = [];
+        $failures = [];
+        $stats = ['total' => 0, 'computed' => 0, 'matched' => 0, 'filled' => 0, 'unsupported' => 0, 'failed' => 0];
+        foreach ($data['formulas'] as $row => $columns) {
+            foreach ($columns as $col => $formula) {
+                $stats['total']++;
+                $ref = XlsxFormulas::colName((int) $col) . ((int) $row + 1);
+                $expr = str_starts_with($formula, '=') ? $formula : '=' . $formula;
+                $cached = trim((string) ($data['values'][$row][$col] ?? ''));
+                $record = [
+                    'ref'     => $ref,
+                    'formula' => $expr,
+                    'excel'   => $cached,
+                    'php'     => null,
+                    'source'  => $cached !== '' ? 'excel' : null,
+                    'error'   => null,
+                ];
+
+                if ($formula === '' || str_starts_with($formula, '#')) {
+                    $stats['failed']++;
+                    $record['error'] = '#REF!';
+                    $failures[] = $ref . ' ' . $expr;
+                    $records[] = $record;
+                    continue;
+                }
+                if (!$this->xlsxEngine->supported($formula)) {
+                    // A function this engine does not know: keep Excel's value.
+                    $stats['unsupported']++;
+                    $record['error'] = 'unsupported';
+                    $records[] = $record;
+                    continue;
+                }
+                $result = $this->xlsxEngine->evaluate($formula, $sheetName);
+                if ($result['ok'] !== true) {
+                    $stats['failed']++;
+                    $record['error'] = (string) $result['error'];
+                    $failures[] = $ref . ' ' . $expr . ' → ' . $result['error'];
+                    $records[] = $record;
+                    continue;
+                }
+
+                $value = $this->xlsxNumberText($result['value']);
+                $stats['computed']++;
+                $record['php'] = $value;
+                if ($cached === '') {
+                    $data['values'][$row][$col] = $value;
+                    $stats['filled']++;
+                    $record['source'] = 'php';
+                } elseif ($this->xlsxNumbersAgree($cached, $value)) {
+                    $stats['matched']++;
+                } else {
+                    $record['error'] = 'differs';
+                    $mismatches[] = ['ref' => $ref, 'excel' => $cached, 'php' => $value];
+                }
+                $records[] = $record;
+            }
+        }
+        $stats['mismatched'] = count($mismatches);
+        $stats['mismatches'] = array_slice($mismatches, 0, 20);
+        $stats['failures'] = array_slice($failures, 0, 20);
+        $stats['supported'] = array_keys(XlsxFormulas::supportedFunctions());
+
+        return [
+            'cells'    => $data['formulas'],
+            'records'  => $records,
+            'stats'    => $stats,
+            'external' => $this->xlsxExternalSheets($sheetName, $data['formulas']),
+        ];
+    }
+
+    /**
+     * Cells formulas read from *other* worksheets, so a viewer can evaluate
+     * those references in the browser instead of falling back to Excel's cached
+     * number. A sheet is carried only when every referenced cell resolves —
+     * half a sheet would produce a wrong total silently.
+     *
+     * @param array<int,array<int,string>> $formulas worksheet row => col => formula
+     * @return array<string,array<string,string>> sheet name => 'A1' => value
+     */
+    private function xlsxExternalSheets(string $sheetName, array $formulas): array
+    {
+        if ($this->xlsxEngine === null) {
+            return [];
+        }
+        $wanted = [];   // canonical sheet => A1 => true
+        $broken = [];   // canonical sheet => true (too big, or a cell that failed)
+        $canonical = []; // name as written => canonical name, or null when unknown
+        $budget = 4000;  // cells carried for the viewer, across all sheets
+        foreach ($formulas as $columns) {
+            foreach ($columns as $formula) {
+                foreach ($this->xlsxEngine->sheetRefs((string) $formula) as $ref) {
+                    $written = $ref['sheet'];
+                    if (!array_key_exists($written, $canonical)) {
+                        try {
+                            $canonical[$written] = $this->xlsxCanonicalSheet($written);
+                        } catch (XlsxFormulaError $e) {
+                            $canonical[$written] = null;
+                        }
+                    }
+                    // The imported sheet's own cells are already in the table.
+                    if ($canonical[$written] === null || $canonical[$written] === $sheetName) {
+                        continue;
+                    }
+                    $name = $canonical[$written];
+                    $cells = self::xlsxExpandRefs($ref['a'], $ref['b'], max($budget, 1));
+                    if ($cells === null) {
+                        $broken[$name] = true;
+                        continue;
+                    }
+                    foreach ($cells as $a1) {
+                        if (isset($wanted[$name][$a1])) {
+                            continue;
+                        }
+                        if ($budget <= 0) {
+                            $broken[$name] = true;
+                            break;
+                        }
+                        $wanted[$name][$a1] = true;
+                        $budget--;
+                    }
+                }
+            }
+        }
+        $out = [];
+        foreach ($wanted as $name => $cells) {
+            if (!empty($broken[$name])) {
+                continue;
+            }
+            $values = [];
+            foreach (array_keys($cells) as $a1) {
+                [$row, $col] = self::xlsxRefRC($a1);
+                try {
+                    $values[$a1] = $this->xlsxNumberText($this->xlsxFormulaCell($name, $row, $col));
+                } catch (Throwable $e) {
+                    $values = [];
+                    break;
+                }
+            }
+            if ($values) {
+                $out[$name] = $values;
+            }
+        }
+        return $out;
+    }
+
+    /** 0-based row and column of an A1 reference, or [0,0] when unreadable. */
+    private static function xlsxRefRC(string $ref): array
+    {
+        if (preg_match('/^([A-Z]{1,3})([0-9]{1,7})$/', strtoupper($ref), $m) !== 1) {
+            return [0, 0];
+        }
+        return [(int) $m[2] - 1, XlsxFormulas::colIndex($m[1])];
+    }
+
+    /**
+     * Every cell of an A1 rectangle, or null when it holds more than $budget
+     * cells (a whole-column reference, say) so the caller can skip that sheet.
+     *
+     * @return list<string>|null
+     */
+    private static function xlsxExpandRefs(string $a, ?string $b, int $budget): ?array
+    {
+        [$r0, $c0] = self::xlsxRefRC($a);
+        [$r1, $c1] = self::xlsxRefRC($b ?? $a);
+        $rows = abs($r1 - $r0) + 1;
+        $cols = abs($c1 - $c0) + 1;
+        if ($rows * $cols > $budget) {
+            return null;
+        }
+        $out = [];
+        for ($row = min($r0, $r1); $row <= max($r0, $r1); $row++) {
+            for ($col = min($c0, $c1); $col <= max($c0, $c1); $col++) {
+                $out[] = XlsxFormulas::colName($col) . ($row + 1);
+            }
+        }
+        return $out;
+    }
+
+    /** Value of one cell while evaluating formulas: cached value, else computed. */
+    private function xlsxFormulaCell(string $sheet, int $row, int $col): mixed
+    {
+        $name = $this->xlsxCanonicalSheet($sheet);
+        $key = mb_strtolower($name, 'UTF-8') . '!' . $row . ',' . $col;
+        if (array_key_exists($key, $this->xlsxMemo)) {
+            return $this->xlsxMemo[$key];
+        }
+        $data = $this->xlsxSheetData($name);
+        $cached = trim((string) ($data['values'][$row][$col] ?? ''));
+        if ($cached !== '') {
+            return $this->xlsxMemo[$key] = $cached;
+        }
+        $formula = $data['formulas'][$row][$col] ?? '';
+        if ($formula === '' || str_starts_with($formula, '#')) {
+            return '';
+        }
+        if (isset($this->xlsxBusy[$key])) {
+            throw new XlsxFormulaError('#CIRC!');
+        }
+        $this->xlsxBusy[$key] = true;
+        try {
+            if (!$this->xlsxEngine->supported($formula)) {
+                throw new XlsxFormulaError('#NAME?');
+            }
+            $result = $this->xlsxEngine->evaluate($formula, $name);
+            if ($result['ok'] !== true) {
+                throw new XlsxFormulaError((string) $result['error']);
+            }
+            return $this->xlsxMemo[$key] = $this->xlsxNumberText($result['value']);
+        } finally {
+            unset($this->xlsxBusy[$key]);
+        }
+    }
+
+    /** Workbook sheet name as written, matched case- and space-insensitively. */
+    private function xlsxCanonicalSheet(string $name): string
+    {
+        $key = mb_strtolower(trim($name), 'UTF-8');
+        foreach ($this->xlsxSheetList as $sheet) {
+            if (mb_strtolower(trim((string) $sheet['name']), 'UTF-8') === $key) {
+                return (string) $sheet['name'];
+            }
+        }
+        throw new XlsxFormulaError('#REF!');
+    }
+
+    /** Render a computed value the way a spreadsheet cell would show it. */
+    private function xlsxNumberText(mixed $value): string
+    {
+        if (is_bool($value)) {
+            return $value ? 'TRUE' : 'FALSE';
+        }
+        if (is_string($value)) {
+            return $value;
+        }
+        if (!is_int($value) && !is_float($value)) {
+            return (string) $value;
+        }
+        $float = (float) $value;
+        if (is_nan($float) || is_infinite($float)) {
+            return '';
+        }
+        if (floor($float) === $float && abs($float) < 1.0e15) {
+            return (string) (int) $float;
+        }
+        $text = rtrim(rtrim(number_format($float, 10, '.', ''), '0'), '.');
+        return $text === '' || $text === '-' ? '0' : $text;
+    }
+
+    /** Compare our result with Excel's cached number (tolerance for rounding). */
+    private function xlsxNumbersAgree(string $cached, string $computed): bool
+    {
+        if ($cached === $computed) {
+            return true;
+        }
+        if (!is_numeric($cached) || !is_numeric($computed)) {
+            return false;
+        }
+        $a = (float) $cached;
+        $b = (float) $computed;
+        return abs($a - $b) <= max(1.0e-6, abs($a) * 1.0e-9);
     }
 
     /* ------------------------------------------------------------- ods */
@@ -646,16 +1494,21 @@ final class CsvToMysql
     private function sanitizeIdentifier(string $name): string
     {
         $name = preg_replace('/^\xEF\xBB\xBF/', '', $name) ?? $name;
-        $name = strtolower(trim($name));
-        $name = preg_replace('/[^a-z0-9]+/', '_', $name) ?? '';
+        $name = trim($name);
+        $name = mb_strtolower($name, 'UTF-8');
+        // Keep letters, combining marks and digits from any script: Thai
+        // headers must survive instead of collapsing into column_1, column_2.
+        $name = preg_replace('/[^\p{L}\p{M}\p{N}_]+/u', '_', $name) ?? '';
         $name = trim($name, '_');
         if ($name === '') {
             return '';
         }
-        if (ctype_digit($name[0])) {
+        if (preg_match('/^[0-9]/', $name) === 1) {
             $name = 'c_' . $name;
         }
-        return $name;
+        // MySQL identifiers max out at 64 characters; leave room for _2 dedupe.
+        $name = mb_substr($name, 0, 60, 'UTF-8');
+        return rtrim($name, '_');
     }
 
     /* ============================================================ schema */
@@ -677,6 +1530,7 @@ final class CsvToMysql
             $inferred = $this->detectColumnType($values);
             $columns[] = [
                 'name'     => $name,
+                'label'    => $this->labels[$index] ?? '',
                 'type'     => $inferred['type'],
                 'sqlType'  => $this->sqlType($inferred, (string) $this->options['dialect']),
                 'length'   => $inferred['length'] ?? null,

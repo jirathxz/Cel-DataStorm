@@ -24,8 +24,8 @@
   --ds-text-3xl: clamp(1.5rem, 1.2rem + 1.6vw, 1.875rem);
   --ds-text-4xl: clamp(1.75rem, 1.3rem + 2.4vw, 2.25rem);
   --ds-text-5xl: clamp(2rem, 1.4rem + 3.2vw, 2.75rem);
-  --ds-leading-tight: 1.25;
-  --ds-leading-normal: 1.55;
+  --ds-leading-tight: 1.3;
+  --ds-leading-normal: 1.6;
 
   /* ---- Spacing scale ------------------------------------------------- */
   --ds-space-1: 0.25rem;
@@ -45,49 +45,48 @@
   --ds-icon-lg: 1.25rem;
   --ds-icon-xl: 1.5rem;
 
-  /* ---- Radii --------------------------------------------------------- */
-  --ds-radius: 0.75rem;
-  --ds-radius-sm: calc(var(--ds-radius) - 0.25rem);
-  --ds-radius-md: var(--ds-radius);
-  --ds-radius-lg: calc(var(--ds-radius) + 0.25rem);
-  --ds-radius-xl: calc(var(--ds-radius) + 0.75rem);
+  /* ---- Radii (Concentric optical scale: 6 / 8 / 12 / 16) ------------- */
+  --ds-radius: 0.5rem;
+  --ds-radius-sm: 0.375rem;
+  --ds-radius-md: 0.5rem;
+  --ds-radius-lg: 0.75rem;
+  --ds-radius-xl: 1rem;
   --ds-radius-full: 9999px;
 
-  /* ---- Core palette (borderless: surfaces carry the separation) ------ */
-  --ds-background: hsl(240 10% 4%);
-  --ds-foreground: hsl(0 0% 98%);
-  --ds-muted: hsl(240 5% 12%);
-  --ds-muted-foreground: hsl(240 5% 64%);
+  /* ---- Core palette (Monochrome Dark: Black / Gray / Off-White) ------ */
+  --ds-background: #0b0b0b;
+  --ds-foreground: #eaeaea;
+  --ds-muted: #141414;
+  --ds-muted-foreground: #8a8a8a;
 
-  --ds-surface-1: hsl(240 8% 6.5%);
-  --ds-surface-2: hsl(240 6% 10%);
-  --ds-surface-3: hsl(240 5% 14%);
-  --ds-surface-4: hsl(240 5% 18%);
-  --ds-overlay: hsl(240 12% 3% / 0.72);
+  --ds-surface-1: #121212;
+  --ds-surface-2: #1a1a1a;
+  --ds-surface-3: #242424;
+  --ds-surface-4: #2e2e2e;
+  --ds-overlay: rgba(11, 11, 11, 0.75);
 
-  --ds-primary: hsl(0 0% 98%);
-  --ds-primary-foreground: hsl(240 6% 10%);
-  --ds-secondary: hsl(240 5% 14%);
-  --ds-secondary-foreground: hsl(0 0% 98%);
-  --ds-accent: hsl(240 5% 16%);
-  --ds-accent-foreground: hsl(0 0% 98%);
+  --ds-primary: #eaeaea;
+  --ds-primary-foreground: #0b0b0b;
+  --ds-secondary: #1a1a1a;
+  --ds-secondary-foreground: #eaeaea;
+  --ds-accent: #222222;
+  --ds-accent-foreground: #fafafa;
 
-  --ds-destructive: hsl(0 72% 51%);
-  --ds-destructive-foreground: hsl(0 0% 98%);
-  --ds-success: hsl(142 71% 45%);
-  --ds-success-foreground: hsl(0 0% 98%);
-  --ds-warning: hsl(38 92% 50%);
-  --ds-warning-foreground: hsl(240 6% 10%);
-  --ds-info: hsl(217 91% 60%);
-  --ds-info-foreground: hsl(0 0% 98%);
+  --ds-destructive: #d4d4d4;
+  --ds-destructive-foreground: #0b0b0b;
+  --ds-success: #d4d4d4;
+  --ds-success-foreground: #0b0b0b;
+  --ds-warning: #a3a3a3;
+  --ds-warning-foreground: #0b0b0b;
+  --ds-info: #c4c4c4;
+  --ds-info-foreground: #0b0b0b;
 
-  --ds-link: hsl(217 91% 68%);
+  --ds-link: #eaeaea;
 
-  /* Borderless: borders are intentionally near-invisible. */
-  --ds-border: hsl(240 5% 15%);
-  --ds-border-strong: hsl(240 5% 24%);
-  --ds-input: hsl(240 5% 15%);
-  --ds-ring: hsl(240 5% 70%);
+  --ds-border: rgba(255, 255, 255, 0.1);
+  --ds-border-strong: rgba(255, 255, 255, 0.2);
+  --ds-input: #1a1a1a;
+  --ds-ring: #a3a3a3;
 
   /* ---- Elevation: FLAT — no shadows --------------------------------- */
   --ds-elevation-0: none;
@@ -104,20 +103,20 @@
   --ds-focus-ring: 2px solid var(--ds-ring);
   --ds-focus-offset: 2px;
 
-  /* ---- Data-viz palette --------------------------------------------- */
-  --ds-chart-1: hsl(217 91% 62%);
-  --ds-chart-2: hsl(158 76% 45%);
-  --ds-chart-3: hsl(38 92% 55%);
-  --ds-chart-4: hsl(280 65% 68%);
-  --ds-chart-5: hsl(0 72% 62%);
-  --ds-chart-6: hsl(190 90% 55%);
-  --ds-chart-7: hsl(330 80% 65%);
-  --ds-chart-8: hsl(90 60% 55%);
-  --ds-chart-grid: color-mix(in srgb, var(--ds-foreground) 10%, transparent);
-  --ds-chart-axis: color-mix(in srgb, var(--ds-foreground) 20%, transparent);
+  /* ---- Data-viz palette (Standard colors in a light/bright tone) ---- */
+  --ds-chart-1: hsl(214 82% 68%); /* light blue */
+  --ds-chart-2: hsl(156 68% 60%); /* light green */
+  --ds-chart-3: hsl(38 88% 66%);  /* light amber */
+  --ds-chart-4: hsl(264 76% 72%); /* light purple */
+  --ds-chart-5: hsl(354 80% 70%); /* light red */
+  --ds-chart-6: hsl(192 78% 62%); /* light cyan */
+  --ds-chart-7: hsl(330 74% 72%); /* light pink */
+  --ds-chart-8: hsl(92 64% 62%);  /* light lime */
+  --ds-chart-grid: rgba(255, 255, 255, 0.08);
+  --ds-chart-axis: rgba(255, 255, 255, 0.18);
 
   /* ---- Spreadsheet -------------------------------------------------- */
-  --ds-sheet-accent: var(--ds-chart-1);
+  --ds-sheet-accent: #eaeaea;
   --ds-sheet-max-height: 62vh;
 
   /* ---- Motion -------------------------------------------------------- */
@@ -147,34 +146,48 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  --ds-background: hsl(0 0% 100%);
-  --ds-foreground: hsl(240 10% 6%);
-  --ds-muted: hsl(240 5% 96%);
-  --ds-muted-foreground: hsl(240 4% 46%);
+  /* Monochrome Light: soft off-white canvas (no pure #FFFFFF), deep charcoal ink
+     (no pure #000000), crisp 1px borders, restrained monochrome primary. */
+  --ds-background: #f6f6f6;
+  --ds-foreground: #1c1c1c;
+  --ds-muted: #efefef;
+  --ds-muted-foreground: #666666;
 
-  --ds-surface-1: hsl(0 0% 100%);
-  --ds-surface-2: hsl(240 8% 97%);
-  --ds-surface-3: hsl(240 6% 94%);
-  --ds-surface-4: hsl(240 6% 91%);
-  --ds-overlay: hsl(240 10% 6% / 0.42);
+  --ds-surface-1: #fcfcfc;
+  --ds-surface-2: #f1f1f1;
+  --ds-surface-3: #e7e7e7;
+  --ds-surface-4: #dcdcdc;
+  --ds-overlay: rgba(28, 28, 28, 0.36);
 
-  --ds-primary: hsl(240 6% 10%);
-  --ds-primary-foreground: hsl(0 0% 98%);
-  --ds-secondary: hsl(240 6% 94%);
-  --ds-secondary-foreground: hsl(240 6% 12%);
-  --ds-accent: hsl(240 6% 92%);
-  --ds-accent-foreground: hsl(240 6% 12%);
+  --ds-primary: #1c1c1c;
+  --ds-primary-foreground: #fafafa;
+  --ds-secondary: #f1f1f1;
+  --ds-secondary-foreground: #1c1c1c;
+  --ds-accent: #ebebeb;
+  --ds-accent-foreground: #1c1c1c;
 
-  --ds-success: hsl(142 71% 40%);
-  --ds-info: hsl(217 91% 50%);
+  --ds-success: #262626;
+  --ds-warning: #525252;
+  --ds-destructive: #1c1c1c;
+  --ds-info: #404040;
+  --ds-violet: #525252;
 
-  --ds-link: hsl(217 91% 45%);
+  --ds-link: #1c1c1c;
 
-  --ds-border: hsl(240 6% 90%);
-  --ds-border-strong: hsl(240 6% 82%);
-  --ds-input: hsl(240 6% 90%);
-  --ds-ring: hsl(240 5% 60%);
+  --ds-border: #e5e5e5;
+  --ds-border-strong: #d4d4d4;
+  --ds-input: #efefef;
+  --ds-ring: #404040;
+  --ds-sheet-accent: #1c1c1c;
 
-  --ds-chart-grid: color-mix(in srgb, var(--ds-foreground) 8%, transparent);
-  --ds-chart-axis: color-mix(in srgb, var(--ds-foreground) 16%, transparent);
+  --ds-chart-1: hsl(214 80% 64%); /* light blue */
+  --ds-chart-2: hsl(156 64% 56%); /* light green */
+  --ds-chart-3: hsl(38 86% 62%);  /* light amber */
+  --ds-chart-4: hsl(264 72% 68%); /* light purple */
+  --ds-chart-5: hsl(354 78% 66%); /* light red */
+  --ds-chart-6: hsl(192 74% 58%); /* light cyan */
+  --ds-chart-7: hsl(330 70% 68%); /* light pink */
+  --ds-chart-8: hsl(92 60% 58%);  /* light lime */
+  --ds-chart-grid: rgba(28, 28, 28, 0.07);
+  --ds-chart-axis: rgba(28, 28, 28, 0.16);
 }

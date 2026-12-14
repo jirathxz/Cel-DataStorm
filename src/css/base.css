@@ -12,6 +12,13 @@
   margin: 0;
 }
 
+/* The `hidden` attribute means "not rendered", and it only manages that through
+   the UA sheet's `display: none`. Every component here sets its own `display`
+   (`.ds-btn` is inline-flex), and an author rule beats a UA rule whatever the
+   specificity — so a button that the markup or the JS marked hidden stayed on
+   screen. Said once, here, and the attribute works everywhere. */
+[hidden] { display: none !important; }
+
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
@@ -74,7 +81,7 @@ a {
   text-decoration: none;
   transition: color var(--ds-transition), opacity var(--ds-transition);
 }
-a:hover { text-decoration: underline; }
+a:hover { text-decoration: none; }
 
 strong, b { font-weight: 600; }
 small { font-size: var(--ds-text-sm); }

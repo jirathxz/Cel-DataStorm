@@ -3,7 +3,7 @@
 fresh CSS/JS after a rebuild.  Usage: python3 serve.py [port] [dir]"""
 import http.server, socketserver, sys, os
 
-port = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
+port = int(sys.argv[1]) if len(sys.argv) > 1 else 9090
 directory = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.abspath(__file__))
 
 

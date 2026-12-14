@@ -87,6 +87,7 @@ final class DataStorm
 
         return '<meta charset="' . self::esc($o['charset']) . '">' . "\n"
             . '<meta name="viewport" content="width=device-width, initial-scale=1">' . "\n"
+            . '<script>(function(){var r=document.documentElement;if(r.hasAttribute("data-theme-lock"))return;try{var t=localStorage.getItem("ds-theme");if(t==="light"||t==="dark")r.setAttribute("data-theme",t);}catch(e){}})();</script>' . "\n"
             . ($title !== '' ? '<title>' . self::esc($title) . '</title>' . "\n" : '')
             . '<link rel="preconnect" href="https://fonts.googleapis.com">' . "\n"
             . '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' . "\n"
@@ -224,9 +225,15 @@ final class DataStorm
     public static function chartCard(string $title, string $chartHtml, array $options = []): string
     {
         $o = self::opts(['desc' => null, 'actions' => null, 'class' => '', 'attrs' => []], $options);
-        $head = '<div class="ds-chart-card__head"><div><div class="ds-chart-card__title">' . self::esc($title) . '</div>'
+        // The actions are one box, not a run of loose children: the head is a
+        // space-between row, and as loose children each button was spaced out on
+        // its own and moved about whenever a neighbour appeared or wrapped. In
+        // one wrapper they stay together and wrap as a unit.
+        $head = '<div class="ds-chart-card__head"><div class="ds-chart-card__text"><div class="ds-chart-card__title">' . self::esc($title) . '</div>'
             . ($o['desc'] !== null ? '<div class="ds-chart-card__desc">' . self::esc($o['desc']) . '</div>' : '')
-            . '</div>' . ($o['actions'] ?? '') . '</div>';
+            . '</div>'
+            . ($o['actions'] !== null ? '<div class="ds-chart-card__actions">' . $o['actions'] . '</div>' : '')
+            . '</div>';
         return '<div' . self::attrs(array_merge(['class' => self::classes(['ds-card', 'ds-chart-card', $o['class']])], $o['attrs'])) . '>'
             . $head . $chartHtml . '</div>';
     }
@@ -244,7 +251,21 @@ final class DataStorm
             'attrs'    => [],
             'cols'     => null,
             'rows'     => null,
-            'readOnly' => false,
+            'mode'     => null,     // read|write (default: write, or read when readOnly)
+            'readOnly' => false,    // shorthand for mode "read"
+            'formulas' => [],
+            // How a cell imported from a workbook maps onto this grid, so its
+            // formula can be recomputed here: ['rowShift' => int, 'cols' => map].
+            'rebase'   => null,
+            // Cells of the worksheets those formulas read from, so refs to
+            // another sheet can be evaluated here: ['Sheet name' => ['A1' => v]].
+            'external' => null,
+            // Show the row of "Add row" / "Add column" buttons under the grid
+            // (structure editing; only useful in "write").
+            'grow'     => false,
+            // Keep the first body row (the imported header row) in view while
+            // the table scrolls. Off by default: only worth it on tall tables.
+            'freezeHeader' => false,
             'label'    => null,
         ], $options);
 
@@ -255,8 +276,25 @@ final class DataStorm
         if ($o['rows'] !== null) {
             $config['rows'] = (int) $o['rows'];
         }
-        if ($o['readOnly']) {
+        if ($o['mode'] === 'read' || $o['mode'] === 'write') {
+            $config['mode'] = $o['mode'];
+        } elseif ($o['readOnly']) {
             $config['readOnly'] = true;
+        }
+        if (!empty($o['formulas'])) {
+            $config['formulas'] = $o['formulas'];
+        }
+        if (is_array($o['rebase'])) {
+            $config['rebase'] = $o['rebase'];
+        }
+        if (is_array($o['external']) && $o['external']) {
+            $config['external'] = $o['external'];
+        }
+        if (!empty($o['grow'])) {
+            $config['grow'] = true;
+        }
+        if (!empty($o['freezeHeader'])) {
+            $config['freezeHeader'] = true;
         }
 
         $attrs = array_merge([

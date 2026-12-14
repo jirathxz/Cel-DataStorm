@@ -52,11 +52,25 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem 1rem;
   flex-wrap: wrap;
 }
+.ds-chart-card__text { min-width: 0; }
 .ds-chart-card__title { font-size: var(--ds-text-lg); font-weight: 600; }
 .ds-chart-card__desc { font-size: var(--ds-text-sm); color: var(--ds-muted-foreground); }
+/* A toolbar of buttons in the card's corner: one box, so the controls keep
+   their order and travel together onto the next line on a narrow screen. */
+.ds-chart-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+/* A sentence about the whole toolbar rather than about the last button: its own
+   line, so switching it on does not shuffle the controls sideways. */
+.ds-chart-card__note { flex-basis: 100%; text-align: right; }
 
 /* dashboard / presentation grids */
 .ds-dashboard {
@@ -72,15 +86,27 @@
 }
 
 /* stat / KPI card */
-.ds-stat { display: flex; flex-direction: column; gap: 0.5rem; }
-.ds-stat__top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.ds-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.875rem 1rem;
+  background: var(--ds-surface-1);
+  border-radius: var(--ds-radius-md);
+}
+/* Icon and label side by side at the left of the tile. Pushed apart to the two
+   corners (the old space-between) they read as one tile's label and the next
+   tile's icon, which on a wide tile is a long way apart. */
+.ds-stat__top { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; }
 .ds-stat__label { font-size: var(--ds-text-sm); color: var(--ds-muted-foreground); }
 .ds-stat__icon {
+  order: -1; /* the markup puts the label first; a tile reads icon-then-label */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
+  flex: none;
   border-radius: var(--ds-radius-md);
   background: color-mix(in srgb, var(--ds-foreground) 8%, transparent);
   color: var(--ds-foreground);
@@ -90,6 +116,7 @@
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 .ds-stat__row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .ds-stat__trend { display: inline-flex; align-items: center; gap: 0.25rem; font-size: var(--ds-text-sm); font-weight: 500; }
@@ -97,3 +124,35 @@
 .ds-stat__trend--down { color: var(--ds-destructive); }
 .ds-stat__trend--flat { color: var(--ds-muted-foreground); }
 .ds-stat__spark { width: 5.5rem; flex: none; }
+.ds-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.75rem;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted-foreground);
+}
+.ds-chart__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.ds-chart__swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 3px;
+  display: inline-block;
+  flex: none;
+}
+
+/* Phones: a KPI strip, not four full-width tiles. A tile was 72px tall with a
+   36px icon and a 24px number, so four of them ate 336px — on a 844px screen
+   that pushed the table each page is about below the fold. Two per row, icon
+   and label on one line: the strip costs ~110px instead. */
+@media (max-width: 479px) {
+  .ds-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .ds-stat { gap: 0.25rem; padding: 0.625rem 0.75rem; }
+  .ds-stat__icon { width: 1.5rem; height: 1.5rem; border-radius: var(--ds-radius-sm); }
+  .ds-stat__label { font-size: var(--ds-text-xs); }
+  .ds-stat__value { font-size: var(--ds-text-2xl); }
+}

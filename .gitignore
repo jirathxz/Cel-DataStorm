@@ -7,3 +7,9 @@ Thumbs.db
 
 # logs & local preview
 *.log
+
+# runtime storage & local database state
+php/storage/*.sqlite
+php/storage/*.json
+php/storage/sources/
+php/storage/*.tmp.*

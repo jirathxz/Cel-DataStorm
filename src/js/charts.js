@@ -18,7 +18,12 @@
 
   /* ------------------------------------------------------------- helpers */
   function r(n) { return Math.round(n * 100) / 100; }
-  function palette(i) { return "var(--ds-chart-" + ((i % 8) + 1) + ")"; }
+  function palette(i, opts) {
+    if (opts && Array.isArray(opts.colors) && opts.colors.length) {
+      return opts.colors[i % opts.colors.length];
+    }
+    return "var(--ds-chart-" + ((i % 8) + 1) + ")";
+  }
 
   function fmt(v, opts) {
     if (opts && typeof opts.formatter === "function") return opts.formatter(v);
@@ -98,11 +103,15 @@
     opts = opts || {};
     var p = pairs(data);
     if (!p.length) { el.innerHTML = empty(); return; }
+    var cmp = Array.isArray(opts.compare) ? pairs(opts.compare) : null;
+    var hasCmp = cmp && cmp.length === p.length;
     var f = function (v) { return fmt(v, opts); };
-    var W = opts.width || 640, H = opts.height || 300;
-    var pad = { t: 18, r: 16, b: 42, l: 50 };
+    var W = opts.width || (hasCmp ? 760 : 640), H = opts.height || 300;
+    var pad = { t: 22, r: 16, b: 42, l: 50 };
     var iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
-    var max = niceMax(Math.max.apply(null, p.map(function (x) { return x.value; }).concat([0])));
+    var maxVals = p.map(function (x) { return x.value; }).concat([0]);
+    if (hasCmp) maxVals = maxVals.concat(cmp.map(function (x) { return x.value; }));
+    var max = niceMax(Math.max.apply(null, maxVals));
 
     var grid = "", ticks = 4;
     for (var g = 0; g <= ticks; g++) {
@@ -113,22 +122,64 @@
 
     var step = iw / p.length;
     var bw = step * (1 - (opts.gap == null ? 0.36 : opts.gap));
+    var uid = "dsb" + Math.random().toString(36).slice(2, 7) + "_";
+    var defs = "";
     var bars = p.map(function (d, i) {
-      var h = ih * (d.value / max);
+      var color = d.color || palette(i, opts);
+      var useGrad = opts.gradient !== false;
+      var gid = uid + i;
+      if (useGrad) {
+        defs += '<linearGradient id="' + gid + '" x1="0" y1="1" x2="0" y2="0">' +
+          '<stop offset="0%" stop-color="' + color + '" stop-opacity="0"/>' +
+          '<stop offset="100%" stop-color="' + color + '" stop-opacity="1"/>' +
+          "</linearGradient>";
+      }
       var x = pad.l + i * step + (step - bw) / 2;
+      var cx = x + bw / 2;
+      if (hasCmp) {
+        var subW = Math.max(4, (bw - 3) / 2);
+        var h1 = ih * (d.value / max);
+        var y1 = pad.t + ih - h1;
+        var cv = cmp[i].value;
+        var h2 = ih * (cv / max);
+        var y2 = pad.t + ih - h2;
+        var val1 = opts.showValues
+          ? '<text class="ds-chart__value" x="' + r(x + subW / 2) + '" y="' + r(y1 - 6) + '" text-anchor="middle" style="font-size:10px">' + esc(f(d.value)) + "</text>"
+          : "";
+        var val2 = opts.showValues && cv > 0
+          ? '<text class="ds-chart__value" x="' + r(x + subW + 4 + subW / 2) + '" y="' + r(y2 - 5) + '" text-anchor="middle" fill-opacity="0.58" style="font-size:9px">' + esc(f(cv)) + "</text>"
+          : "";
+        var curLbl = (Array.isArray(opts.seriesNames) && opts.seriesNames[0]) ? opts.seriesNames[0] : "ปีนี้";
+        var cmpLbl = (Array.isArray(opts.seriesNames) && opts.seriesNames[1]) ? opts.seriesNames[1] : "ปีก่อน";
+        return '<rect class="ds-chart__bar" x="' + r(x) + '" y="' + r(y1) + '" width="' + r(subW) + '" height="' + r(Math.max(h1, 0)) +
+          '" rx="' + (opts.rounded === true ? 4 : 0) + '" fill="' + (useGrad ? 'url(#' + gid + ')' : color) + '"><title>' + esc(d.label + " · " + curLbl) + ": " + esc(f(d.value)) + "</title></rect>" +
+          '<rect class="ds-chart__bar" x="' + r(x + subW + 4) + '" y="' + r(y2) + '" width="' + r(subW) + '" height="' + r(Math.max(h2, 0)) +
+          '" rx="' + (opts.rounded === true ? 4 : 0) + '" fill="currentColor" fill-opacity="0.22"><title>' + esc(d.label + " · " + cmpLbl) + ": " + esc(f(cv)) + "</title></rect>" +
+          val1 + val2 +
+          '<text class="ds-chart__label" x="' + r(cx) + '" y="' + (H - pad.b + 20) + '" text-anchor="middle">' + esc(trunc(d.label)) + "</text>";
+      }
+      var h = ih * (d.value / max);
       var y = pad.t + ih - h;
-      var color = d.color || palette(i);
       var val = opts.showValues
-        ? '<text class="ds-chart__value" x="' + r(x + bw / 2) + '" y="' + r(y - 6) + '" text-anchor="middle">' + esc(f(d.value)) + "</text>"
+        ? '<text class="ds-chart__value" x="' + r(cx) + '" y="' + r(y - 6) + '" text-anchor="middle">' + esc(f(d.value)) + "</text>"
         : "";
       return '<rect class="ds-chart__bar" x="' + r(x) + '" y="' + r(y) + '" width="' + r(bw) + '" height="' + r(Math.max(h, 0)) +
-        '" rx="' + (opts.rounded === false ? 0 : 6) + '" style="fill:' + color + '"><title>' + esc(d.label) + ": " + esc(f(d.value)) + "</title></rect>" +
+        '" rx="' + (opts.rounded === true ? 6 : 0) + '" fill="' + (useGrad ? 'url(#' + gid + ')' : color) + '"><title>' + esc(d.label) + ": " + esc(f(d.value)) + "</title></rect>" +
         val +
-        '<text class="ds-chart__label" x="' + r(x + bw / 2) + '" y="' + (H - pad.b + 20) + '" text-anchor="middle">' + esc(trunc(d.label)) + "</text>";
+        '<text class="ds-chart__label" x="' + r(cx) + '" y="' + (H - pad.b + 20) + '" text-anchor="middle">' + esc(trunc(d.label)) + "</text>";
     }).join("");
 
     var axis = '<line class="ds-chart__axis" x1="' + pad.l + '" y1="' + (pad.t + ih) + '" x2="' + (W - pad.r) + '" y2="' + (pad.t + ih) + '"/>';
-    el.innerHTML = svg(W, H, opts, grid + axis + bars);
+    var legendHtml = "";
+    if (hasCmp) {
+      var curName = (Array.isArray(opts.seriesNames) && opts.seriesNames[0]) ? opts.seriesNames[0] : "ปีนี้";
+      var cmpName = (Array.isArray(opts.seriesNames) && opts.seriesNames[1]) ? opts.seriesNames[1] : "ปีก่อน";
+      legendHtml = '<div class="ds-chart__legend">' +
+        '<span class="ds-chart__legend-item"><i class="ds-chart__swatch" style="background:' + palette(0, opts) + '"></i>' + esc(curName) + "</span>" +
+        '<span class="ds-chart__legend-item"><i class="ds-chart__swatch" style="background:currentColor;opacity:0.25"></i>' + esc(cmpName) + "</span>" +
+        "</div>";
+    }
+    el.innerHTML = svg(W, H, opts, "<defs>" + defs + "</defs>" + grid + axis + bars) + legendHtml;
   }
 
   /* ---------------------------------------------------------- horizontal bar */
@@ -138,22 +189,34 @@
     if (!p.length) { el.innerHTML = empty(); return; }
     var f = function (v) { return fmt(v, opts); };
     var W = opts.width || 640;
-    var rowH = opts.rowHeight || 38, pad = { t: 8, r: opts.labelWidth ? 64 : 76, b: 8, l: Math.min(160, opts.labelWidth || 110) };
+    var rowH = opts.rowHeight || 38, pad = { t: 8, r: 16, b: 8, l: Math.min(160, opts.labelWidth || 84) };
     var H = pad.t + pad.b + p.length * rowH;
     var iw = W - pad.l - pad.r;
     var max = niceMax(Math.max.apply(null, p.map(function (x) { return x.value; }).concat([0])));
 
+    var uid = "dsh" + Math.random().toString(36).slice(2, 7) + "_";
+    var defs = "";
     var rows = p.map(function (d, i) {
       var y = pad.t + i * rowH;
       var w = iw * (d.value / max);
-      var color = d.color || palette(i);
+      var color = d.color || palette(i, opts);
+      var useGrad = opts.gradient !== false;
+      var gid = uid + i;
+      if (useGrad) {
+        defs += '<linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="0">' +
+          '<stop offset="0%" stop-color="' + color + '" stop-opacity="0"/>' +
+          '<stop offset="100%" stop-color="' + color + '" stop-opacity="1"/>' +
+          "</linearGradient>";
+      }
+      var rx = opts.rounded === true ? 6 : 0;
+      var valStyle = w > iw - 64 ? ' style="fill:#141414"' : "";
       return '<text class="ds-chart__label" x="' + (pad.l - 10) + '" y="' + r(y + rowH / 2 + 4) + '" text-anchor="end">' + esc(trunc(d.label, 16)) + "</text>" +
-        '<rect class="ds-chart__track" x="' + pad.l + '" y="' + r(y + rowH / 2 - 9) + '" width="' + r(iw) + '" height="18" rx="6"/>' +
-        '<rect class="ds-chart__bar" x="' + pad.l + '" y="' + r(y + rowH / 2 - 9) + '" width="' + r(Math.max(w, 0)) + '" height="18" rx="6" style="fill:' + color + '"><title>' + esc(d.label) + ": " + esc(f(d.value)) + "</title></rect>" +
-        (opts.showValues ? '<text class="ds-chart__value" x="' + r(pad.l + w + 8) + '" y="' + r(y + rowH / 2 + 4) + '">' + esc(f(d.value)) + "</text>" : "");
+        '<rect class="ds-chart__track" x="' + pad.l + '" y="' + r(y + rowH / 2 - 10) + '" width="' + r(iw) + '" height="20" rx="' + rx + '"/>' +
+        '<rect class="ds-chart__bar" x="' + pad.l + '" y="' + r(y + rowH / 2 - 10) + '" width="' + r(Math.max(w, 0)) + '" height="20" rx="' + rx + '" fill="' + (useGrad ? 'url(#' + gid + ')' : color) + '"><title>' + esc(d.label) + ": " + esc(f(d.value)) + "</title></rect>" +
+        (opts.showValues ? '<text class="ds-chart__value" x="' + r(pad.l + iw - 8) + '" y="' + r(y + rowH / 2 + 4) + '" text-anchor="end"' + valStyle + ">" + esc(f(d.value)) + "</text>" : "");
     }).join("");
 
-    el.innerHTML = svg(W, H, opts, rows);
+    el.innerHTML = svg(W, H, opts, "<defs>" + defs + "</defs>" + rows);
   }
 
   /* ------------------------------------------------------------- line/area */
@@ -183,7 +246,7 @@
     }).join("");
 
     var paths = s.series.map(function (se, si) {
-      var col = se.color || palette(si);
+      var col = se.color || palette(si, opts);
       var d = se.values.map(function (v, i) { return (i ? "L" : "M") + r(xAt(i)) + " " + r(yAt(v)); }).join(" ");
       var areaPath = area
         ? '<path class="ds-chart__area" style="fill:' + col + '" d="' + d + " L " + r(xAt(se.values.length - 1)) + " " + r(pad.t + ih) + " L " + r(xAt(0)) + " " + r(pad.t + ih) + ' Z"/>'
@@ -216,7 +279,7 @@
       var large = a1 - a0 > Math.PI ? 1 : 0;
       var x0 = cx + r0 * Math.cos(a0), y0 = cy + r0 * Math.sin(a0);
       var x1 = cx + r0 * Math.cos(a1), y1 = cy + r0 * Math.sin(a1);
-      var col = d.color || palette(i);
+      var col = d.color || palette(i, opts);
       var path = pie
         ? "M " + cx + " " + cy + " L " + r(x0) + " " + r(y0) + " A " + r(r0) + " " + r(r0) + " 0 " + large + " 1 " + r(x1) + " " + r(y1) + " Z"
         : "M " + r(x0) + " " + r(y0) + " A " + r(r0) + " " + r(r0) + " 0 " + large + " 1 " + r(x1) + " " + r(y1);

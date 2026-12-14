@@ -4,6 +4,10 @@
    ========================================================================== */
 
 .ds-sheet {
+  /* One row height for the whole grid: the cells take it and the frozen header
+     row offsets by it. Written twice by hand (2rem in both places) they would
+     drift apart the moment either changed. */
+  --ds-sheet-row-h: 2rem;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -74,7 +78,7 @@
 .ds-sheet__table td {
   border-right: 1px solid var(--ds-border);
   border-bottom: 1px solid var(--ds-border);
-  height: 2rem;
+  height: var(--ds-sheet-row-h);
   padding: 0 0.5rem;
   white-space: nowrap;
   text-align: left;
@@ -111,6 +115,59 @@
 .ds-sheet__cell-inner { overflow: hidden; text-overflow: ellipsis; }
 .ds-sheet__cell.is-number { text-align: right; font-variant-numeric: tabular-nums; }
 .ds-sheet__cell.is-error { color: var(--ds-destructive); }
+/* A cell whose formula names a cell of another worksheet the import did not
+   carry: it still shows a number, so it has to say it may be pointing at
+   nothing. Flat, like everything else here. */
+.ds-sheet__cell.is-warn .ds-sheet__cell-inner {
+  text-decoration: underline dotted var(--ds-warning);
+  text-underline-offset: 0.25rem;
+}
+/* The cells a held fill handle would write, before it is let go. */
+.ds-sheet__cell.is-fill-target {
+  background: color-mix(in srgb, var(--ds-sheet-accent) 10%, var(--ds-surface-1));
+  outline: 1px dashed var(--ds-sheet-accent);
+  outline-offset: -1px;
+}
+
+/* The fill handle: a small square in the corner of the selection, drawn on the
+   cell itself so it needs no layout of its own. */
+.ds-sheet__fill {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--ds-sheet-accent);
+  cursor: crosshair;
+}
+
+/* Mode "read": values only — cells are selectable but not editable. */
+.ds-sheet--read .ds-sheet__cell { cursor: default; }
+.ds-sheet--read .ds-sheet__formula-input { cursor: default; }
+.ds-sheet--read .ds-sheet__tools { display: none; }
+
+/* Imported tables: the first row is the column header, like Excel row 1. */
+.ds-sheet--data-header tbody tr:first-child .ds-sheet__cell {
+  font-weight: 600;
+  background: var(--ds-surface-3);
+  color: var(--ds-foreground);
+  border-bottom: 1px solid var(--ds-border-strong);
+}
+/* Frozen data header (the freezeHeader option): the import's header row holds
+   its place while the rest of the table scrolls, so a column keeps its name at
+   row 40. The offset is the column-letter row's own height — the row height
+   plus the 1px border the table sets on every row. */
+.ds-sheet--freeze-header tbody tr:first-child .ds-sheet__cell {
+  position: sticky;
+  top: calc(var(--ds-sheet-row-h) + 1px);
+  z-index: 1;
+}
+/* Its row number is sticky the other way, and above the scrolling row numbers
+   (z-index 2) so the two never trade places as the table moves. */
+.ds-sheet--freeze-header tbody tr:first-child .ds-sheet__rowhead {
+  top: calc(var(--ds-sheet-row-h) + 1px);
+  z-index: 3;
+}
 .ds-sheet__cell.is-selected { background: color-mix(in srgb, var(--ds-sheet-accent) 15%, var(--ds-surface-1)); }
 .ds-sheet__cell.is-active {
   outline: 2px solid var(--ds-sheet-accent);
@@ -144,6 +201,29 @@
   outline-offset: -2px;
 }
 
+/* function-name completion (Ctrl+Space in the editor or the formula bar).
+   On <body> so the scrolling viewport cannot clip it. Flat, like the grid. */
+.ds-sheet__ac {
+  position: fixed;
+  z-index: 20;
+  max-height: 11rem;
+  overflow-y: auto;
+  padding: 0.2rem;
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+}
+.ds-sheet__ac-item {
+  padding: 0.2rem 0.45rem;
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-xs);
+  letter-spacing: 0.02em;
+  color: var(--ds-foreground);
+  border-radius: var(--ds-radius-sm);
+  cursor: pointer;
+}
+.ds-sheet__ac-item.is-active { background: var(--ds-surface-3); }
+
 /* status bar */
 .ds-sheet__status {
   display: flex;
@@ -157,8 +237,40 @@
 }
 .ds-sheet__status-ref { font-weight: 600; color: var(--ds-foreground); }
 .ds-sheet__stats { font-variant-numeric: tabular-nums; white-space: pre; overflow-x: auto; }
+/* Sentence about imported formulas: live here, or kept as imported. */
+.ds-sheet__note { margin-left: auto; }
+
+/* tools row (the grow option): the grid arrives exactly as big as the import,
+   so this is where a row or a column is added to it. */
+.ds-sheet__tools {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  background: var(--ds-surface-3);
+  border-top: 1px solid var(--ds-border);
+}
+.ds-sheet__tool {
+  font: inherit;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-foreground);
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-sm);
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+}
+.ds-sheet__tool:hover { background: var(--ds-surface-2); }
+.ds-sheet__tool:focus-visible { outline: var(--ds-focus-ring); outline-offset: 1px; }
 
 @media (max-width: 479px) {
   .ds-sheet__viewport { max-height: 70vh; }
   .ds-sheet__fx { display: none; }
+}
+
+/* A finger needs a bigger cell than a mouse does; a cell is a tap target. */
+@media (pointer: coarse) {
+  .ds-sheet { --ds-sheet-row-h: 2.25rem; }
+  .ds-sheet__fill { width: 0.75rem; height: 0.75rem; }
+  .ds-sheet__tools { flex-wrap: wrap; }
+  .ds-sheet__tool { min-height: 2.25rem; }
 }

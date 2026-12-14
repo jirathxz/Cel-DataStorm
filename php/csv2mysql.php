@@ -47,6 +47,8 @@ Usage: php {$self} --file=data.csv --table=people [options]
   --pk=COL           id (auto), a column name, or none (default: id)
   --batch=N          rows per INSERT batch (default 500)
   --max-rows=N       limit data rows (0 = all)
+  --sheet=NAME|N|all worksheet to read from .xlsx (default: first sheet;
+                     all = import every sheet into its own table)
   --no-header        first row is data, not header
   --timestamps       add created_at / updated_at
   --dry-run          analyse + print DDL only
@@ -125,6 +127,7 @@ $options = [
     'hasHeader'  => !isset($args['no-header']),
     'batchSize'  => (int) ($args['batch'] ?? 500),
     'maxRows'    => (int) ($args['max-rows'] ?? 0),
+    'sheet'      => isset($args['sheet']) && $args['sheet'] !== '' ? $args['sheet'] : null,
     'addTimestamps' => isset($args['timestamps']),
     'primaryKey' => isset($args['pk']) && $args['pk'] !== '' ? (string) $args['pk'] : 'id',
     'dryRun'     => isset($args['dry-run']),
@@ -166,19 +169,76 @@ try {
 }
 
 /* ---------------------------------------------------------------- report */
-fwrite(STDOUT, "Table:    {$result['table']}\n");
-fwrite(STDOUT, "Delimiter: " . ($result['delimiter'] === "\t" ? '\\t' : $result['delimiter']) . "\n");
-fwrite(STDOUT, "Encoding:  {$result['encoding']}\n");
-fwrite(STDOUT, "Rows read: {$result['rowsRead']}\n\n");
-
-fwrite(STDOUT, "Columns:\n");
 $plain = ['INT' => 'INT', 'BIGINT' => 'BIGINT', 'DECIMAL' => 'DECIMAL', 'DOUBLE' => 'DOUBLE', 'BOOLEAN' => 'TINYINT(1)', 'DATE' => 'DATE', 'DATETIME' => 'DATETIME', 'TIME' => 'TIME', 'TEXT' => 'TEXT', 'VARCHAR' => 'VARCHAR'];
-foreach ($result['columns'] as $c) {
-    $type = $c['type'] === 'VARCHAR' ? 'VARCHAR(' . $c['length'] . ')' : ($plain[$c['type']] ?? $c['type']);
-    fwrite(STDOUT, sprintf("  %-24s %s\n", $c['name'], $type));
+
+/** Print one table's summary. @param array<string,mixed> $r */
+$printResult = static function (array $r, bool $verbose = true) use ($plain): void {
+    $delimiter = $r['delimiter'] ?? null;
+    $delimiter = $delimiter === null ? '-' : ($delimiter === "\t" ? '\\t' : $delimiter);
+    $sheet = $r['sheet'] ?? null;
+    fwrite(STDOUT, "Table:     {$r['table']}" . ($sheet !== null ? "  (sheet: {$sheet})" : '') . "\n");
+    fwrite(STDOUT, "Delimiter: {$delimiter}\n");
+    fwrite(STDOUT, "Encoding:  {$r['encoding']}\n");
+    fwrite(STDOUT, "Rows read: {$r['rowsRead']}\n");
+
+    // xlsx formula layer: how many formula cells were seen, how many PHP
+    // re-computed, and how the results compared with Excel's cached values.
+    $stats = $r['formulaStats'] ?? null;
+    if (is_array($stats) && ($stats['total'] ?? 0) > 0) {
+        $bits = [
+            (int) $stats['total'] . ' formula cell(s)',
+            (int) $stats['matched'] . ' verified against Excel',
+        ];
+        if (!empty($stats['filled'])) {
+            $bits[] = (int) $stats['filled'] . ' computed from the formula';
+        }
+        if (!empty($stats['unsupported'])) {
+            $bits[] = (int) $stats['unsupported'] . ' unsupported (Excel value kept)';
+        }
+        if (!empty($stats['mismatched'])) {
+            $bits[] = (int) $stats['mismatched'] . ' differ from Excel';
+        }
+        if (!empty($stats['failed'])) {
+            $bits[] = (int) $stats['failed'] . ' unresolved';
+        }
+        fwrite(STDOUT, 'Formulas:  ' . implode(' · ', $bits) . "\n");
+    }
+
+    fwrite(STDOUT, "\n");
+
+    if (!$verbose) {
+        return;
+    }
+
+    fwrite(STDOUT, "Columns:\n");
+    foreach ($r['columns'] as $c) {
+        $type = $c['type'] === 'VARCHAR' ? 'VARCHAR(' . $c['length'] . ')' : ($plain[$c['type']] ?? $c['type']);
+        fwrite(STDOUT, sprintf("  %-24s %s\n", $c['name'], $type));
+    }
+
+    fwrite(STDOUT, "\nDDL:\n{$r['ddl']}\n");
+};
+
+if (!empty($result['multi'])) {
+    fwrite(STDOUT, "Workbook: " . count($result['sheets']) . " sheet(s)\n\n");
+    foreach ($result['results'] as $r) {
+        $printResult($r);
+        if ($r['dryRun']) {
+            fwrite(STDOUT, "(dry run — database unchanged)\n");
+        } else {
+            fwrite(STDOUT, sprintf(
+                "Inserted: %d   Skipped: %d   Time: %.2fs\n",
+                $r['rowsInserted'],
+                $r['rowsSkipped'],
+                $r['duration']
+            ));
+        }
+        fwrite(STDOUT, str_repeat('-', 60) . "\n");
+    }
+    exit(0);
 }
 
-fwrite(STDOUT, "\nDDL:\n{$result['ddl']}\n");
+$printResult($result);
 
 if ($result['dryRun']) {
     fwrite(STDOUT, "\n(dry run — database unchanged)\n");

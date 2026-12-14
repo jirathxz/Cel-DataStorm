@@ -1,0 +1,1028 @@
+<?php
+/**
+ * DATASTORM · Multi-Workspace Registry (JSON-backed, zero dependencies)
+ *
+ * Allows managing multiple statistics workspaces (e.g. ITA E-Service,
+ * Green Library, Budget KPIs) from the top navigation selector.
+ */
+declare(strict_types=1);
+
+final class WorkspaceStore
+{
+    public const DEFAULT_ID = 'ita-eservice';
+
+    private string $file;
+
+    public function __construct(?string $file = null)
+    {
+        $this->file = $file ?? (__DIR__ . '/storage/workspaces.json');
+    }
+
+    /** @return array<int, array{id:string, name:string, desc:string, created_at:string}> */
+    public function all(): array
+    {
+        $list = $this->load();
+        if (!$list) {
+            $list = [[
+                'id'         => self::DEFAULT_ID,
+                'name'       => 'สถิติ ITA E-Service',
+                'desc'       => 'สำนักวิทยบริการและเทคโนโลยีสารสนเทศ มหาวิทยาลัยราชภัฏนครปฐม',
+                'created_at' => date('Y-m-d H:i'),
+            ]];
+            $this->save($list);
+        }
+        return $list;
+    }
+
+    public function get(string $id): ?array
+    {
+        foreach ($this->all() as $ws) {
+            if (($ws['id'] ?? '') === $id) {
+                return $ws;
+            }
+        }
+        return null;
+    }
+
+    public function current(): array
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            if (!empty($_GET['ws'])) {
+                $picked = $this->get((string) $_GET['ws']);
+                if ($picked !== null) {
+                    $_SESSION['ds_workspace'] = $picked['id'];
+                    return $picked;
+                }
+            }
+            if (!empty($_SESSION['ds_workspace'])) {
+                $saved = $this->get((string) $_SESSION['ds_workspace']);
+                if ($saved !== null) {
+                    return $saved;
+                }
+            }
+        }
+        return $this->all()[0];
+    }
+
+    public function create(string $name, string $desc = ''): array
+    {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) < 2) {
+            throw new InvalidArgumentException('กรุณาระบุชื่อพื้นที่ทำงานอย่างน้อย 2 ตัวอักษร');
+        }
+        $list = $this->all();
+        $id = 'ws-' . bin2hex(random_bytes(4));
+        $ws = [
+            'id'         => $id,
+            'name'       => $name,
+            'desc'       => trim($desc),
+            'created_at' => date('Y-m-d H:i'),
+        ];
+        $list[] = $ws;
+        $this->save($list);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['ds_workspace'] = $id;
+        }
+        return $ws;
+    }
+
+    /** Delete a non-default workspace (e.g. rollback when initial file import fails). */
+    public function delete(string $id, ?string $restoreSessionId = null): bool
+    {
+        if ($id === '' || $id === self::DEFAULT_ID) {
+            return false;
+        }
+        $list = $this->all();
+        $filtered = array_values(array_filter($list, static fn (array $w): bool => ($w['id'] ?? '') !== $id));
+        if (count($filtered) === count($list)) {
+            return false;
+        }
+        $this->save($filtered);
+        if (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['ds_workspace'] ?? '') === $id) {
+            $_SESSION['ds_workspace'] = $restoreSessionId ?: self::DEFAULT_ID;
+        }
+        return true;
+    }
+
+    public const CHART_TYPES = [
+        'bar'   => 'กราฟแท่งแนวตั้ง',
+        'line'  => 'กราฟเส้น',
+        'area'  => 'กราฟพื้นที่',
+        'hbar'  => 'กราฟแท่งแนวนอน',
+        'donut' => 'กราฟโดนัท (สัดส่วน)',
+    ];
+
+    public const CHART_PALETTES = [
+        'bright' => [
+            'label'  => 'สดใสโทนสว่าง',
+            'colors' => ['#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#f87171', '#22d3ee', '#f472b6', '#a3e635'],
+        ],
+        'monochrome' => [
+            'label'  => 'โมโนโครม',
+            'colors' => ['#27272a', '#52525b', '#71717a', '#a1a1aa', '#3f3f46', '#63636e', '#8b8b94', '#b4b4bc'],
+        ],
+        'ocean' => [
+            'label'  => 'โอเชียน',
+            'colors' => ['#38bdf8', '#0ea5e9', '#60a5fa', '#818cf8', '#22d3ee', '#2dd4bf', '#93c5fd', '#67e8f9'],
+        ],
+        'emerald' => [
+            'label'  => 'มรกต',
+            'colors' => ['#34d399', '#10b981', '#4ade80', '#2dd4bf', '#a3e635', '#6ee7b7', '#86efac', '#5eead4'],
+        ],
+        'sunset' => [
+            'label'  => 'ซันเซ็ต',
+            'colors' => ['#fb923c', '#f87171', '#f472b6', '#fbbf24', '#e879f9', '#fda4af', '#fdba74', '#fcd34d'],
+        ],
+    ];
+
+    public static function resolvedColors(array $ws): array
+    {
+        $colors = $ws['chart_colors'] ?? null;
+        if (is_array($colors) && count($colors) > 0) {
+            $clean = [];
+            foreach ($colors as $c) {
+                $c = trim((string) $c);
+                if (preg_match('/^#[0-9a-fA-F]{6}$/', $c)) {
+                    $clean[] = strtolower($c);
+                }
+            }
+            if (!empty($clean)) {
+                return $clean;
+            }
+        }
+        $preset = (string) ($ws['palette_preset'] ?? 'bright');
+        return self::CHART_PALETTES[$preset]['colors'] ?? self::CHART_PALETTES['bright']['colors'];
+    }
+
+    public function updateConfig(string $id, array $patch): ?array
+    {
+        $list = $this->all();
+        $updated = null;
+        foreach ($list as &$w) {
+            if (($w['id'] ?? '') === $id) {
+                if (isset($patch['name']) && mb_strlen(trim((string) $patch['name'])) >= 2) {
+                    $w['name'] = trim((string) $patch['name']);
+                }
+                if (array_key_exists('desc', $patch)) {
+                    $w['desc'] = trim((string) $patch['desc']);
+                }
+                if (array_key_exists('deadline_day', $patch)) {
+                    $d = (int) $patch['deadline_day'];
+                    $w['deadline_day'] = ($d >= 1 && $d <= 28) ? $d : 0;
+                }
+                if (isset($patch['chart_type']) && isset(self::CHART_TYPES[(string) $patch['chart_type']])) {
+                    $w['chart_type'] = (string) $patch['chart_type'];
+                }
+                if (array_key_exists('show_values', $patch)) {
+                    $w['show_values'] = (bool) $patch['show_values'];
+                }
+                if (array_key_exists('rounded', $patch)) {
+                    $w['rounded'] = (bool) $patch['rounded'];
+                }
+                if (array_key_exists('gradient', $patch)) {
+                    $w['gradient'] = (bool) $patch['gradient'];
+                }
+                if (isset($patch['chart_height'])) {
+                    $h = (int) $patch['chart_height'];
+                    $w['chart_height'] = max(200, min(480, $h));
+                }
+                if (isset($patch['palette_preset'])) {
+                    $p = (string) $patch['palette_preset'];
+                    if (isset(self::CHART_PALETTES[$p]) || $p === 'custom') {
+                        $w['palette_preset'] = $p;
+                    }
+                }
+                if (isset($patch['chart_colors']) && is_array($patch['chart_colors'])) {
+                    $clean = [];
+                    foreach ($patch['chart_colors'] as $c) {
+                        $c = trim((string) $c);
+                        if (preg_match('/^#[0-9a-fA-F]{6}$/', $c)) {
+                            $clean[] = strtolower($c);
+                        }
+                    }
+                    if (!empty($clean)) {
+                        $w['chart_colors'] = array_slice($clean, 0, 8);
+                    }
+                }
+                if (isset($patch['table_config']) && is_array($patch['table_config'])) {
+                    $cleanCfg = [];
+                    foreach ($patch['table_config'] as $sid => $cfg) {
+                        $sidKey = (string) (int) $sid;
+                        if ((int) $sidKey <= 0 || !is_array($cfg)) {
+                            continue;
+                        }
+                        $mode = ($cfg['mode'] ?? 'input') === 'formula' ? 'formula' : 'input';
+                        $expr = trim((string) ($cfg['formula'] ?? ''));
+                        if ($mode === 'formula' && $expr !== '') {
+                            if ($expr[0] !== '=') {
+                                $expr = '=' . $expr;
+                            }
+                            $cleanCfg[$sidKey] = ['mode' => 'formula', 'formula' => $expr];
+                        }
+                    }
+                    $w['table_config'] = $cleanCfg;
+                }
+                if (isset($patch['table_columns']) && is_array($patch['table_columns'])) {
+                    $cleanCols = [];
+                    foreach ($patch['table_columns'] as $col) {
+                        if (!is_array($col)) {
+                            continue;
+                        }
+                        $label = trim((string) ($col['label'] ?? ''));
+                        $expr  = trim((string) ($col['formula'] ?? ''));
+                        if ($label === '' || $expr === '') {
+                            continue;
+                        }
+                        if ($expr[0] !== '=') {
+                            $expr = '=' . $expr;
+                        }
+                        $cleanCols[] = [
+                            'label'   => $label,
+                            'mode'    => 'formula',
+                            'formula' => $expr,
+                        ];
+                    }
+                    $w['table_columns'] = $cleanCols;
+                }
+                $updated = $w;
+                break;
+            }
+        }
+        if ($updated !== null) {
+            $this->save($list);
+        }
+        return $updated;
+    }
+
+    public const MONTH_COLS = [
+        1 => 'A', 2 => 'B', 3 => 'C', 4 => 'D', 5 => 'E', 6 => 'F',
+        7 => 'G', 8 => 'H', 9 => 'I', 10 => 'J', 11 => 'K', 12 => 'L',
+    ];
+
+    public const DEFAULT_SUMMARY_COLS = [
+        ['label' => 'รวมปีปฏิทิน', 'mode' => 'formula', 'formula' => '=SUM(A@:L@)'],
+        ['label' => 'รวมปีงบฯ (ต.ค.–ก.ย.)', 'mode' => 'formula', 'formula' => '=PREV_Q4+SUM(A@:I@)'],
+        ['label' => 'เฉลี่ย/เดือน', 'mode' => 'formula', 'formula' => '=AVERAGE(A@:L@)'],
+    ];
+
+    /** Return configured formula/summary columns (M, N, O, ...) for this workspace. */
+    public static function getTableColumns(array $ws): array
+    {
+        if (isset($ws['table_columns']) && is_array($ws['table_columns']) && !empty($ws['table_columns'])) {
+            return array_values($ws['table_columns']);
+        }
+        return self::DEFAULT_SUMMARY_COLS;
+    }
+
+    /** Convert 0-based summary column index to Excel letter starting at 'M' (12). */
+    public static function summaryColLetter(int $idx): string
+    {
+        $code = ord('M') + $idx;
+        return $code <= ord('Z') ? chr($code) : 'C' . ($idx + 13);
+    }
+
+    /**
+     * Evaluate a column formula on a specific row (e.g. "=SUM(A@:L@)", "=PREV_Q4+SUM(A@:I@)", "=M@/12")
+     * where "@" expands to the current 1-based row number and "PREV_Q4" expands to the row's prev year Q4 total.
+     */
+    public static function evalColumnFormula(string $formula, array $cellMap, int $curRow, float $prevQ4 = 0.0): ?float
+    {
+        $expr = trim($formula);
+        if ($expr === '') {
+            return null;
+        }
+        if ($expr[0] === '=') {
+            $expr = ltrim(substr($expr, 1));
+        }
+        $expr = strtoupper($expr);
+        $expr = preg_replace('/\bPREV_Q4@?/', (string) $prevQ4, $expr);
+        $expr = preg_replace('/([A-Z])@/', '${1}' . $curRow, $expr);
+        return self::evalExcelFormula('=' . $expr, $cellMap, 1);
+    }
+
+    /** Return per-service-id table row config: [sid => ['mode' => 'formula', 'formula' => '=A1+C2']]. */
+    public static function getTableConfig(array $ws): array
+    {
+        return isset($ws['table_config']) && is_array($ws['table_config']) ? $ws['table_config'] : [];
+    }
+
+    /**
+     * Check whether an expanded formula references at least one cell/range,
+     * and if so whether any referenced cell exists in $cellMap.
+     * Returns null if the formula has no cell references (pure arithmetic).
+     */
+    private static function hasReferencedData(string $expr, array $cellMap): ?bool
+    {
+        $foundRef = false;
+        if (preg_match_all('/\b([A-Z])(\d+):([A-Z])(\d+)\b/', $expr, $rm, PREG_SET_ORDER)) {
+            $foundRef = true;
+            foreach ($rm as $m) {
+                $cMin = min(ord($m[1]), ord($m[3]));
+                $cMax = max(ord($m[1]), ord($m[3]));
+                $rMin = min((int) $m[2], (int) $m[4]);
+                $rMax = max((int) $m[2], (int) $m[4]);
+                foreach ($cellMap as $k => $_v) {
+                    if (preg_match('/^([A-Z])(\d+)$/', (string) $k, $km)) {
+                        $kc = ord($km[1]);
+                        $kr = (int) $km[2];
+                        if ($kc >= $cMin && $kc <= $cMax && $kr >= $rMin && $kr <= $rMax) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        $withoutRanges = preg_replace('/\b[A-Z]\d+:[A-Z]\d+\b/', '', $expr);
+        if (preg_match_all('/\b([A-Z])(\d+)\b/', $withoutRanges, $sm, PREG_SET_ORDER)) {
+            $foundRef = true;
+            foreach ($sm as $m) {
+                if (array_key_exists($m[1] . $m[2], $cellMap)) {
+                    return true;
+                }
+            }
+        }
+        return $foundRef ? false : null;
+    }
+
+    /**
+     * Evaluate an Excel-style formula like "=A1+C2", "=SUM(A1:A5)", "=SUM(@1:@5)", or nested "=SUM(A1, MAX(B1:C1))"
+     * where A..L = months 1..12, 1..N = 1-based row index, and @ = current month column.
+     * When $nullWhenEmpty is true, formulas referencing only empty/unfilled cells return null instead of 0.
+     */
+    public static function evalExcelFormula(string $formula, array $cellMap, int $curMonth = 1, bool $nullWhenEmpty = false): ?float
+    {
+        $expr = trim($formula);
+        if ($expr === '') {
+            return null;
+        }
+        if ($expr[0] === '=') {
+            $expr = ltrim(substr($expr, 1));
+        }
+        $curCol = self::MONTH_COLS[$curMonth] ?? 'A';
+        // Replace @<row> shorthand with current month column letter
+        $expr = preg_replace('/@(\d+)/', $curCol . '$1', strtoupper($expr));
+
+        if ($nullWhenEmpty && self::hasReferencedData($expr, $cellMap) === false) {
+            return null;
+        }
+
+        // Expand nested functions iteratively (innermost first): SUM, AVERAGE, AVG, MIN, MAX, COUNT
+        $fnRe = '/\b(SUM|AVERAGE|AVG|MIN|MAX|COUNT)\s*\(([^()]*)\)/';
+        $guard = 0;
+        while (preg_match($fnRe, $expr) && $guard++ < 20) {
+            $expr = (string) preg_replace_callback(
+                $fnRe,
+                static function (array $m) use ($cellMap): string {
+                    $fn = $m[1];
+                    $vals = self::expandFormulaArgs($m[2], $cellMap);
+                    if (empty($vals)) {
+                        return '0';
+                    }
+                    return match ($fn) {
+                        'SUM'            => (string) array_sum($vals),
+                        'AVERAGE', 'AVG' => (string) (array_sum($vals) / count($vals)),
+                        'MIN'            => (string) min($vals),
+                        'MAX'            => (string) max($vals),
+                        'COUNT'          => (string) count($vals),
+                        default          => '0',
+                    };
+                },
+                $expr
+            );
+        }
+
+        // Replace remaining cell references (A1..Z999) with numeric values
+        $expr = preg_replace_callback(
+            '/\b([A-Z])(\d+)\b/',
+            static fn (array $m): string => (string) ($cellMap[$m[1] . $m[2]] ?? 0.0),
+            $expr
+        );
+
+        return self::evalArithmetic($expr);
+    }
+
+    /** @return list<float> */
+    private static function expandFormulaArgs(string $args, array $cellMap): array
+    {
+        $vals = [];
+        foreach (explode(',', $args) as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            if (preg_match('/^([A-Z])(\d+):([A-Z])(\d+)$/', $part, $m)) {
+                $cMin = min(ord($m[1]), ord($m[3]));
+                $cMax = max(ord($m[1]), ord($m[3]));
+                $rMin = min((int) $m[2], (int) $m[4]);
+                $rMax = max((int) $m[2], (int) $m[4]);
+                foreach ($cellMap as $k => $v) {
+                    if (preg_match('/^([A-Z])(\d+)$/', (string) $k, $km)) {
+                        $kc = ord($km[1]);
+                        $kr = (int) $km[2];
+                        if ($kc >= $cMin && $kc <= $cMax && $kr >= $rMin && $kr <= $rMax) {
+                            $vals[] = (float) $v;
+                        }
+                    }
+                }
+            } elseif (preg_match('/^([A-Z])(\d+)$/', $part, $m)) {
+                $vals[] = (float) ($cellMap[$m[1] . $m[2]] ?? 0.0);
+            } elseif (is_numeric($part)) {
+                $vals[] = (float) $part;
+            } else {
+                $sub = preg_replace_callback(
+                    '/\b([A-Z])(\d+)\b/',
+                    static fn (array $m): string => (string) ($cellMap[$m[1] . $m[2]] ?? 0.0),
+                    $part
+                );
+                $v = self::evalArithmetic($sub);
+                if ($v !== null) {
+                    $vals[] = $v;
+                }
+            }
+        }
+        return $vals;
+    }
+
+    /** Safe shunting-yard arithmetic evaluator (+ - * / parentheses). */
+    private static function evalArithmetic(string $expr): ?float
+    {
+        $expr = preg_replace('/\s+/', '', $expr);
+        if ($expr === '' || !preg_match('/^[0-9.\+\-\*\/\(\)]+$/', $expr)) {
+            return null;
+        }
+        preg_match_all('/\d+(?:\.\d+)?|[\+\-\*\/\(\)]/', $expr, $m);
+        $tokens = $m[0] ?? [];
+        $out = [];
+        $ops = [];
+        $prec = ['+' => 1, '-' => 1, '*' => 2, '/' => 2];
+        $prev = null;
+
+        foreach ($tokens as $tok) {
+            if (is_numeric($tok)) {
+                $out[] = (float) $tok;
+            } elseif ($tok === '(') {
+                $ops[] = $tok;
+            } elseif ($tok === ')') {
+                while (!empty($ops) && end($ops) !== '(') {
+                    $out[] = array_pop($ops);
+                }
+                if (empty($ops)) {
+                    return null;
+                }
+                array_pop($ops);
+            } elseif (isset($prec[$tok])) {
+                if ($tok === '-' && ($prev === null || $prev === '(' || isset($prec[$prev]))) {
+                    $out[] = 0.0;
+                }
+                while (!empty($ops) && isset($prec[end($ops)]) && $prec[end($ops)] >= $prec[$tok]) {
+                    $out[] = array_pop($ops);
+                }
+                $ops[] = $tok;
+            }
+            $prev = $tok;
+        }
+        while (!empty($ops)) {
+            $op = array_pop($ops);
+            if ($op === '(') {
+                return null;
+            }
+            $out[] = $op;
+        }
+
+        $stack = [];
+        foreach ($out as $item) {
+            if (is_float($item)) {
+                $stack[] = $item;
+            } else {
+                if (count($stack) < 2) {
+                    return null;
+                }
+                $b = array_pop($stack);
+                $a = array_pop($stack);
+                $stack[] = match ($item) {
+                    '+' => $a + $b,
+                    '-' => $a - $b,
+                    '*' => $a * $b,
+                    '/' => $b != 0.0 ? $a / $b : 0.0,
+                    default => 0.0,
+                };
+            }
+        }
+        return count($stack) === 1 ? round($stack[0], 4) : null;
+    }
+
+    /**
+     * Compute formula-configured rows across months 1..12 in a StatsService matrix rows array.
+     * Mutates each formula row's months[m], total, prev_q4, fiscal_total, avg, and formula metadata.
+     * Optionally accepts previous year's matrix rows so formula rows also get accurate prev_q4 / fiscal_total.
+     */
+    public static function applyTableFormulas(array $ws, array $rows, ?array $prevYearRows = null): array
+    {
+        $cfg = self::getTableConfig($ws);
+        if (empty($cfg)) {
+            return $rows;
+        }
+
+        // Compute previous year's Q4 (Oct–Dec) for formula rows if prevYearRows is supplied
+        $prevFormulaQ4 = [];
+        if ($prevYearRows !== null && !empty($prevYearRows)) {
+            $prevComputed = self::applyTableFormulas($ws, $prevYearRows, null);
+            foreach ($prevComputed as $pr) {
+                if (empty($pr['is_formula'])) {
+                    continue;
+                }
+                $psid = (string) ($pr['service']['id'] ?? '');
+                $q4 = 0.0;
+                foreach ([10, 11, 12] as $pm) {
+                    if (isset($pr['months'][$pm]) && $pr['months'][$pm] !== null) {
+                        $q4 += (float) $pr['months'][$pm];
+                    }
+                }
+                $prevFormulaQ4[$psid] = $q4;
+            }
+        }
+
+        // Build A1..L{N} map from base (non-formula) input values first
+        $cellMap = [];
+        $formulaCount = 0;
+        foreach (array_values($rows) as $idx => $r) {
+            $sid = (string) ($r['service']['id'] ?? '');
+            if (isset($cfg[$sid]) && ($cfg[$sid]['mode'] ?? '') === 'formula') {
+                $formulaCount++;
+                continue;
+            }
+            $rowNum = $idx + 1;
+            for ($m = 1; $m <= 12; $m++) {
+                $col = self::MONTH_COLS[$m];
+                if (isset($r['months'][$m]) && $r['months'][$m] !== null) {
+                    $cellMap[$col . $rowNum] = (float) $r['months'][$m];
+                }
+            }
+        }
+        if ($formulaCount === 0) {
+            return $rows;
+        }
+
+        // Evaluate formula rows until fixpoint convergence (handles arbitrary chained/reverse-order dependencies)
+        $maxPasses = min(max(2, $formulaCount + 1), 10);
+        for ($pass = 0; $pass < $maxPasses; $pass++) {
+            $changed = false;
+            foreach ($rows as $idx => &$r) {
+                $sid = (string) ($r['service']['id'] ?? '');
+                if (!isset($cfg[$sid]) || ($cfg[$sid]['mode'] ?? '') !== 'formula') {
+                    continue;
+                }
+                $expr = (string) $cfg[$sid]['formula'];
+                $rowNum = $idx + 1;
+                $rowTotal = 0.0;
+                for ($m = 1; $m <= 12; $m++) {
+                    $key = self::MONTH_COLS[$m] . $rowNum;
+                    $val = self::evalExcelFormula($expr, $cellMap, $m, true);
+                    $prevCell = $cellMap[$key] ?? null;
+                    $r['months'][$m] = $val;
+                    if ($val !== null) {
+                        if ($prevCell === null || abs($prevCell - $val) > 1e-9) {
+                            $changed = true;
+                        }
+                        $cellMap[$key] = $val;
+                        $rowTotal += $val;
+                    } else {
+                        if ($prevCell !== null) {
+                            unset($cellMap[$key]);
+                            $changed = true;
+                        }
+                    }
+                }
+                $r['total'] = $rowTotal;
+                $janSep = 0.0;
+                $filled = 0;
+                for ($m = 1; $m <= 12; $m++) {
+                    if ($r['months'][$m] !== null) {
+                        $filled++;
+                        if ($m <= 9) {
+                            $janSep += (float) $r['months'][$m];
+                        }
+                    }
+                }
+                if (array_key_exists($sid, $prevFormulaQ4)) {
+                    $r['prev_q4'] = $prevFormulaQ4[$sid];
+                }
+                $r['fiscal_total'] = ((float) ($r['prev_q4'] ?? 0.0)) + $janSep;
+                $r['avg'] = $filled > 0 ? round($rowTotal / $filled, 2) : 0.0;
+                $r['is_formula'] = true;
+                $r['formula_expr'] = $expr;
+            }
+            unset($r);
+            if (!$changed && $pass > 0) {
+                break;
+            }
+        }
+        return $rows;
+    }
+
+    /**
+     * Apply row formulas to a StatsService::getDashboardSummary() array and recalculate aggregates.
+     * Formula rows are computed for display, but excluded from grand_total / month_totals / chart
+     * to prevent double-counting on top of their base input rows.
+     */
+    public static function applyDashboardFormulas(array $ws, array $summary, ?int $focusMonth = null, ?array $prevYearRows = null): array
+    {
+        if (empty(self::getTableConfig($ws)) || empty($summary['rows'])) {
+            return $summary;
+        }
+        $rows = self::applyTableFormulas($ws, $summary['rows'], $prevYearRows);
+        $monthTotals = array_fill(1, 12, 0.0);
+        $grand = 0.0;
+        $filledFocus = 0;
+        $inputServiceCount = 0;
+        $fm = $focusMonth ?? (int) ($summary['focus_month'] ?? date('n'));
+
+        foreach ($rows as $r) {
+            if (!empty($r['is_formula'])) {
+                continue;
+            }
+            $inputServiceCount++;
+            for ($m = 1; $m <= 12; $m++) {
+                if (isset($r['months'][$m]) && $r['months'][$m] !== null) {
+                    $monthTotals[$m] += (float) $r['months'][$m];
+                }
+            }
+            $grand += (float) ($r['total'] ?? 0.0);
+            if (isset($r['months'][$fm]) && $r['months'][$fm] !== null) {
+                $filledFocus++;
+            }
+        }
+        $chart = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $chart[] = ['label' => StatsService::MONTHS_SHORT[$m], 'value' => $monthTotals[$m]];
+        }
+        $summary['rows']          = $rows;
+        $summary['month_totals']  = $monthTotals;
+        $summary['grand_total']   = $grand;
+        $summary['month_total']   = $monthTotals[$fm] ?? 0.0;
+        $summary['filled_count']  = $filledFocus;
+        if ($inputServiceCount > 0) {
+            $summary['service_count'] = $inputServiceCount;
+        }
+        $summary['chart']         = $chart;
+        return $summary;
+    }
+
+    public const ALLOWED_UPLOAD_EXTS = ['xlsx', 'csv', 'tsv', 'ods', 'json'];
+
+    /**
+     * Validate, parse ALL rows (not capped at 10-row sample), sync into StatsService,
+     * archive the validated source file, and update year_sources.json.
+     */
+    public static function importSourceFileForYear(
+        string $workspaceId,
+        int $yearBe,
+        string $tmpPath,
+        string $origName,
+        string $updatedBy,
+        ?string $sheetInput = null,
+        ?StatsService $statsInstance = null,
+        ?string $sourcesFile = null
+    ): array {
+        require_once __DIR__ . '/CsvToMysql.php';
+        require_once __DIR__ . '/StatsService.php';
+
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (!in_array($ext, self::ALLOWED_UPLOAD_EXTS, true)) {
+            throw new InvalidArgumentException('รองรับเฉพาะไฟล์นามสกุล .xlsx, .csv, .tsv, .ods หรือ .json เท่านั้น');
+        }
+        if (!is_file($tmpPath)) {
+            throw new RuntimeException('ไม่พบไฟล์ชั่วคราวที่อัปโหลด');
+        }
+
+        $sheetOpt = ($sheetInput !== null && trim($sheetInput) !== '') ? trim($sheetInput) : null;
+        if ($ext === 'xlsx' && $sheetOpt === null) {
+            $probe = new CsvToMysql(null, ['table' => 'ws_' . $yearBe]);
+            foreach ($probe->sheets($tmpPath) as $sn) {
+                if (str_contains($sn, (string) $yearBe)) {
+                    $sheetOpt = $sn;
+                    break;
+                }
+            }
+        }
+
+        $importer = new CsvToMysql(null, [
+            'table'      => 'ws_' . $yearBe,
+            'format'     => $ext,
+            'sheet'      => $sheetOpt,
+            'dryRun'     => true,
+            'returnRows' => true,
+        ]);
+        $res = $importer->import($tmpPath);
+        $allRows = $res['rows'] ?? $res['sample'] ?? [];
+
+        $stats = $statsInstance ?? new StatsService(null, ['workspace' => $workspaceId]);
+        $synced = $stats->syncImportedRowsForYear(
+            $yearBe,
+            $res['columns'] ?? [],
+            $allRows,
+            $updatedBy
+        );
+
+        $safeWs = preg_replace('/[^a-zA-Z0-9_-]/', '', $workspaceId) ?: 'ws';
+        $srcFile = $sourcesFile ?? (__DIR__ . '/storage/year_sources.json');
+        $storageDir = dirname($srcFile);
+        $archiveDir = $storageDir . '/sources';
+        if (!is_dir($archiveDir)) {
+            mkdir($archiveDir, 0775, true);
+        }
+        $storedRel = 'sources/' . $safeWs . '-' . $yearBe . '.' . $ext;
+        @copy($tmpPath, $storageDir . '/' . $storedRel);
+
+        $sources = is_file($srcFile) ? (json_decode((string) @file_get_contents($srcFile), true) ?: []) : [];
+        if (!is_array($sources)) {
+            $sources = [];
+        }
+        $entry = [
+            'workspace'  => $workspaceId,
+            'year'       => $yearBe,
+            'filename'   => basename($origName),
+            'stored'     => $storedRel,
+            'sheet'      => (string) ($res['sheet'] ?? $sheetOpt ?? ''),
+            'format'     => $ext,
+            'rows_read'  => (int) ($res['rowsRead'] ?? count($allRows)),
+            'services'   => (int) ($synced['services'] ?? 0),
+            'cells'      => (int) ($synced['cells'] ?? 0),
+            'updated_by' => $updatedBy,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
+        $sources[$workspaceId . ':' . $yearBe] = $entry;
+        $tmpJson = $srcFile . '.tmp.' . bin2hex(random_bytes(4));
+        file_put_contents($tmpJson, json_encode($sources, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        rename($tmpJson, $srcFile);
+
+        return $entry;
+    }
+
+    /** Render the configured DataStorm::chart for a 12-month summary (with optional YoY comparison overlay). */
+    public static function renderChart(array $ws, array $monthChart, string $seriesName = 'ยอดรวม', ?array $prevMonthChart = null, ?string $prevSeriesName = null): string
+    {
+        $type = (string) ($ws['chart_type'] ?? 'bar');
+        if (!isset(self::CHART_TYPES[$type])) {
+            $type = 'bar';
+        }
+        $showValues = array_key_exists('show_values', $ws) ? (bool) $ws['show_values'] : true;
+        $rounded    = !empty($ws['rounded']);
+        $gradient   = array_key_exists('gradient', $ws) ? (bool) $ws['gradient'] : true;
+        $height     = isset($ws['chart_height']) ? max(200, min(480, (int) $ws['chart_height'])) : 300;
+        $colors     = self::resolvedColors($ws);
+
+        if ($type === 'line' || $type === 'area') {
+            $labels = array_column($monthChart, 'label');
+            $series = [['name' => $seriesName, 'values' => array_column($monthChart, 'value'), 'color' => $colors[0]]];
+            if ($prevMonthChart !== null && !empty($prevMonthChart)) {
+                $series[] = ['name' => $prevSeriesName ?? 'ปีก่อน', 'values' => array_column($prevMonthChart, 'value'), 'color' => $colors[3] ?? '#94a3b8'];
+            }
+            return DataStorm::chart($type, [
+                'labels' => $labels,
+                'series' => $series,
+            ], ['showDots' => true, 'height' => $height, 'colors' => $colors]);
+        }
+        if ($type === 'donut') {
+            $nonZero = array_values(array_filter($monthChart, static fn ($d) => (float) ($d['value'] ?? 0) > 0));
+            return DataStorm::chart('donut', $nonZero ?: $monthChart, ['centerLabel' => 'รวมทั้งปี', 'colors' => $colors]);
+        }
+        $opts = [
+            'showValues' => $showValues,
+            'rounded'    => $rounded,
+            'gradient'   => $gradient,
+            'height'     => $height,
+            'colors'     => $colors,
+        ];
+        if ($type === 'bar' && $prevMonthChart !== null && !empty($prevMonthChart)) {
+            $opts['compare'] = $prevMonthChart;
+            $opts['seriesNames'] = [$seriesName . ' · ปีที่เลือก', ($prevSeriesName ?? 'ปีก่อน') . ' · ปีก่อน'];
+        }
+        return DataStorm::chart($type, $monthChart, $opts);
+    }
+
+    /** Render the top-nav Workspace Selector dropdown with Create as the last option. */
+    public static function renderNavSwitcher(array $all, array $current): string
+    {
+        $baseQuery = is_array($_GET) ? $_GET : [];
+        unset($baseQuery['flash'], $baseQuery['export']);
+        $items = '';
+        foreach ($all as $w) {
+            $id = (string) ($w['id'] ?? '');
+            $isActive = ($id === (string) ($current['id'] ?? ''));
+            $check = $isActive
+                ? DataStorm::icon('check', ['size' => 'sm'])
+                : '<span style="width:0.875rem;display:inline-block;flex:none"></span>';
+            $qs = http_build_query(array_merge($baseQuery, ['ws' => $id]));
+            $items .= '<a class="ds-dropdown__item' . ($isActive ? ' is-active' : '') . '" href="?' . DataStorm::esc($qs) . '">'
+                . $check
+                . '<span class="ds-ws-item-label">' . DataStorm::esc((string) $w['name']) . '</span>'
+                . '</a>';
+        }
+        $items .= '<div class="ds-dropdown__separator"></div>'
+            . '<button type="button" class="ds-dropdown__item ds-ws-create-item" data-ds-toggle="dialog" data-ds-target="#ws-create-dialog">'
+            . DataStorm::icon('plus', ['size' => 'sm'])
+            . '<span>สร้างพื้นที่ทำงานใหม่</span>'
+            . '</button>';
+
+        return '<span class="ds-text-muted" style="opacity:0.45">/</span>'
+            . '<div class="ds-dropdown ds-ws-dropdown" data-ds="dropdown">'
+            . '<button type="button" class="ds-btn ds-btn--secondary ds-btn--sm ds-dropdown__trigger ds-ws-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="เลือกพื้นที่ทำงาน">'
+            . '<span class="ds-ws-trigger__label">' . DataStorm::esc((string) ($current['name'] ?? '')) . '</span>'
+            . DataStorm::icon('chevron-down', ['size' => 'sm'])
+            . '</button>'
+            . '<div class="ds-dropdown__menu ds-ws-menu" role="menu">' . $items . '</div>'
+            . '</div>';
+    }
+
+    /** Render the shared top Enterprise Header across all authenticated pages. */
+    public static function renderShellHeader(
+        array $wsAll,
+        array $wsCurrent,
+        ?array $user,
+        string $csrf,
+        string $basePrefix = '',
+        bool $showLogout = true
+    ): string {
+        $homeHref  = $basePrefix . 'index.php';
+        $phpPrefix = $basePrefix === '' ? 'php/' : '';
+        $profHref  = $phpPrefix . 'settings.php?tab=profile';
+        $setHref   = $phpPrefix . 'settings.php?tab=stats';
+        $initials  = $user !== null ? mb_strtoupper(mb_substr((string) $user['name'], 0, 1)) : '';
+        $left = '<div class="ds-row ds-gap-2">';
+        if ($user !== null) {
+            $left .= '<button type="button" class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon ds-ent-menu-btn" data-ds-sidebar-toggle aria-label="เปิดเมนู" aria-expanded="false">'
+                . DataStorm::icon('menu', ['size' => 'sm']) . '</button>';
+        }
+        $left .= '<a class="ds-ent-brand" href="' . DataStorm::esc($homeHref) . '">DATASTORM</a>';
+        if ($user !== null) {
+            $left .= self::renderNavSwitcher($wsAll, $wsCurrent);
+        }
+        $left .= '</div>';
+
+        $right = '<div class="ds-row ds-gap-2">';
+        if ($user !== null) {
+            $uName  = (string) ($user['name'] ?? '');
+            $uEmail = (string) ($user['email'] ?? '');
+            $menuItems = '<div class="ds-account-menu__head">'
+                . '<div class="ds-account-menu__name">' . DataStorm::esc($uName) . '</div>'
+                . ($uEmail !== '' ? '<div class="ds-account-menu__email">' . DataStorm::esc($uEmail) . '</div>' : '')
+                . '</div>'
+                . '<div class="ds-dropdown__separator"></div>'
+                . '<a class="ds-dropdown__item" href="' . DataStorm::esc($profHref) . '" role="menuitem">'
+                . DataStorm::icon('user', ['size' => 'sm']) . '<span>ข้อมูลส่วนตัว</span></a>'
+                . '<a class="ds-dropdown__item" href="' . DataStorm::esc($setHref) . '" role="menuitem">'
+                . DataStorm::icon('settings', ['size' => 'sm']) . '<span>การตั้งค่า</span></a>'
+                . '<div class="ds-dropdown__separator"></div>'
+                . '<form method="post" action="' . DataStorm::esc($homeHref) . '" class="ds-account-logout-form">'
+                . '<input type="hidden" name="csrf" value="' . DataStorm::esc($csrf) . '">'
+                . '<input type="hidden" name="action" value="logout">'
+                . '<button class="ds-dropdown__item ds-dropdown__item--danger" type="submit" role="menuitem">'
+                . DataStorm::icon('arrow-right', ['size' => 'sm']) . '<span>ออกจากระบบ</span></button>'
+                . '</form>';
+
+            $right .= '<div class="ds-dropdown ds-dropdown--right ds-account-dropdown" data-ds="dropdown">'
+                . '<button type="button" class="ds-dropdown__trigger ds-account-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="เมนูบัญชีผู้ใช้">'
+                . '<span class="ds-avatar ds-account-trigger__avatar" aria-hidden="true">' . DataStorm::esc($initials) . '</span>'
+                . '<span class="ds-account-trigger__name">' . DataStorm::esc($uName) . '</span>'
+                . DataStorm::icon('chevron-down', ['size' => 'sm', 'class' => 'ds-account-trigger__chev'])
+                . '</button>'
+                . '<div class="ds-dropdown__menu ds-account-menu" role="menu">' . $menuItems . '</div>'
+                . '</div>';
+        } else {
+            $right .= '<a class="ds-btn ds-btn--ghost ds-btn--sm" href="' . DataStorm::esc($homeHref) . '?auth=login">' . DataStorm::icon('lock', ['size' => 'sm']) . ' เข้าสู่ระบบ</a>'
+                . '<a class="ds-btn ds-btn--primary ds-btn--sm" href="' . DataStorm::esc($homeHref) . '?auth=register">' . DataStorm::icon('user', ['size' => 'sm']) . ' สมัครสมาชิก</a>';
+        }
+        $right .= DataStorm::button('', [
+            'variant' => 'ghost', 'size' => 'icon', 'class' => 'ds-theme-toggle ds-btn--sm',
+            'icon' => DataStorm::icon('sun', ['class' => 'ds-icon-sun']) . DataStorm::icon('moon', ['class' => 'ds-icon-moon']),
+            'attrs' => ['data-ds-toggle' => 'theme', 'aria-label' => 'สลับธีม'],
+        ]);
+        $right .= '</div>';
+
+        return '<header class="ds-ent-header">' . $left . $right . '</header>';
+    }
+
+    /**
+     * Render the shared main Sidebar across all 4 authenticated pages.
+     * Note: Settings CTA is intentionally visible on BOTH desktop and mobile drawer.
+     *
+     * @param string $active 'dashboard'|'monthly'|'iframe'|'settings'
+     */
+    public static function renderMainSidebar(
+        array $wsCurrent,
+        string $active,
+        int $yearBe,
+        ?int $month = null,
+        string $basePrefix = ''
+    ): string {
+        $phpPrefix = $basePrefix === '' ? 'php/' : '';
+        $homeHref  = $basePrefix . 'index.php?year=' . $yearBe . ($month !== null ? '&month=' . $month : '');
+        $monHref   = $phpPrefix . 'monthly.php?year=' . $yearBe . ($month !== null ? '&month=' . $month : '');
+        $ifmHref   = $phpPrefix . 'iframe-maker.php?year=' . $yearBe;
+        $guideHref = $phpPrefix . 'guide.php?year=' . $yearBe;
+        $fbHref    = $phpPrefix . 'feedback.php?year=' . $yearBe;
+        $setHref   = $phpPrefix . 'settings.php?year=' . $yearBe;
+        $setStyle  = $active === 'settings' ? ' style="background:var(--ds-surface-2)"' : '';
+
+        return '<aside class="ds-ent-sidebar" aria-label="เมนูหลัก">'
+            . '<div class="ds-ent-nav__group">'
+            . '<span class="ds-ent-nav__label">' . DataStorm::esc((string) ($wsCurrent['name'] ?? '')) . '</span>'
+            . '<a class="ds-ent-nav__item' . ($active === 'dashboard' ? ' is-active' : '') . '" href="' . DataStorm::esc($homeHref) . '">'
+            . DataStorm::icon('home', ['size' => 'sm']) . ' ภาพรวมสถิติ</a>'
+            . '<a class="ds-ent-nav__item' . ($active === 'monthly' ? ' is-active' : '') . '" href="' . DataStorm::esc($monHref) . '">'
+            . DataStorm::icon('edit', ['size' => 'sm']) . ' บันทึกสถิติรายเดือน</a>'
+            . '<a class="ds-ent-nav__item' . ($active === 'iframe' ? ' is-active' : '') . '" href="' . DataStorm::esc($ifmHref) . '">'
+            . DataStorm::icon('link', ['size' => 'sm']) . ' สร้าง iFrame</a>'
+            . '<a class="ds-ent-nav__item' . ($active === 'guide' ? ' is-active' : '') . '" href="' . DataStorm::esc($guideHref) . '">'
+            . DataStorm::icon('file', ['size' => 'sm']) . ' คู่มือใช้งาน</a>'
+            . '<a class="ds-ent-nav__item' . ($active === 'feedback' ? ' is-active' : '') . '" href="' . DataStorm::esc($fbHref) . '">'
+            . DataStorm::icon('mail', ['size' => 'sm']) . ' ข้อเสนอแนะ</a>'
+            . '</div>'
+            . '<a class="ds-ent-import-cta" href="' . DataStorm::esc($setHref) . '"' . $setStyle . '>'
+            . '<span class="ds-row ds-gap-2" style="min-width:0">'
+            . '<span class="ds-ent-import-cta__icon" aria-hidden="true">' . DataStorm::icon('settings', ['size' => 'sm']) . '</span>'
+            . '<span style="min-width:0"><span class="ds-ent-import-cta__title">การตั้งค่า</span></span>'
+            . '</span>'
+            . DataStorm::icon('arrow-up-right', ['size' => 'sm'])
+            . '</a>'
+            . '</aside>';
+    }
+
+    /** Render the shared minimal Enterprise Footer attributed to jirathx. */
+    public static function renderFooter(): string
+    {
+        $year = date('Y');
+        return '<footer class="ds-ent-footer">'
+            . '<span>DATASTORM ระบบจัดการสถิติ</span>'
+            . '<span>&copy; ' . DataStorm::esc($year) . ' พัฒนาโดย <span class="ds-ent-footer__author">jirathx</span></span>'
+            . '</footer>';
+    }
+
+    /** Render the Create Workspace modal dialog (with optional XLSX/CSV/TSV/ODS/JSON import). */
+    public static function renderCreateDialog(string $csrf, string $postUrl = 'index.php'): string
+    {
+        $curY = (int) date('Y') + 543;
+        $yearOpts = '';
+        foreach ([$curY + 1, $curY, $curY - 1, $curY - 2] as $y) {
+            $sel = $y === $curY ? ' selected' : '';
+            $yearOpts .= '<option value="' . $y . '"' . $sel . '>พ.ศ. ' . $y . '</option>';
+        }
+
+        $body = '<form method="post" action="' . DataStorm::esc($postUrl) . '" enctype="multipart/form-data" class="ds-stack" style="gap:1.15rem">'
+            . '<input type="hidden" name="csrf" value="' . DataStorm::esc($csrf) . '">'
+            . '<input type="hidden" name="action" value="create_workspace">'
+            . '<div class="ds-field">'
+            . '<label class="ds-label" for="ws-name">ชื่อพื้นที่ทำงาน</label>'
+            . '<input class="ds-input" id="ws-name" name="ws_name" placeholder="เช่น สถิติห้องสมุดสีเขียว, สถิติงบประมาณ" minlength="2" required>'
+            . '</div>'
+            . '<div class="ds-field">'
+            . '<label class="ds-label" for="ws-desc">คำอธิบายสั้น (ไม่บังคับ)</label>'
+            . '<input class="ds-input" id="ws-desc" name="ws_desc" placeholder="รายละเอียดของชุดสถิตินี้">'
+            . '</div>'
+            . '<div style="height:1px;background:color-mix(in srgb,var(--ds-foreground) 8%,transparent);margin:0.15rem 0"></div>'
+            . '<div class="ds-field" style="gap:0.6rem">'
+            . '<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;width:100%">'
+            . '<label class="ds-label" for="ws-source-file" style="margin:0">ไฟล์ข้อมูลตั้งต้น <span class="ds-text-muted" style="font-weight:400">(ไม่บังคับ)</span></label>'
+            . '<select class="ds-select ds-select--pill" name="ws_year" aria-label="ปี พ.ศ. ของไฟล์ข้อมูล" style="width:auto;min-width:6.75rem;height:2rem;padding-inline:0.85rem 2rem;font-size:var(--ds-text-xs)">' . $yearOpts . '</select>'
+            . '</div>'
+            . '<label for="ws-source-file" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:0.45rem;padding:1.25rem 1rem;border-radius:var(--ds-radius-lg);background:var(--ds-surface-2);border:1px dashed color-mix(in srgb,var(--ds-foreground) 18%,transparent);cursor:pointer;transition:background-color 150ms ease">'
+            . '<span style="display:inline-flex;align-items:center;justify-content:center;width:2.5rem;height:2.5rem;border-radius:var(--ds-radius-full);background:var(--ds-surface-3);color:var(--ds-foreground)">' . DataStorm::icon('upload', ['size' => 'sm']) . '</span>'
+            . '<span id="ws-file-label" style="display:block;max-width:100%;font-size:var(--ds-text-sm);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">คลิกเพื่อเลือกไฟล์ข้อมูล</span>'
+            . '<span class="ds-text-xs ds-text-muted">รองรับ .xlsx · .csv · .tsv · .ods · .json</span>'
+            . '<input id="ws-source-file" name="ws_source_file" type="file" accept=".xlsx,.csv,.tsv,.ods,.json" style="display:none" onchange="var l=document.getElementById(\'ws-file-label\');if(l)l.textContent=this.files&&this.files[0]?this.files[0].name:\'คลิกเพื่อเลือกไฟล์ข้อมูล\';">'
+            . '</label>'
+            . '</div>'
+            . '<div class="ds-row ds-gap-2" style="justify-content:flex-end;margin-top:0.25rem">'
+            . '<button type="button" class="ds-btn ds-btn--ghost ds-btn--sm" data-ds-close>ยกเลิก</button>'
+            . '<button type="submit" class="ds-btn ds-btn--primary ds-btn--sm">' . DataStorm::icon('plus', ['size' => 'sm']) . ' สร้างพื้นที่ทำงาน</button>'
+            . '</div>'
+            . '</form>';
+
+        return DataStorm::dialog('ws-create-dialog', $body, [
+            'title' => 'สร้างพื้นที่ทำงานใหม่',
+            'desc'  => 'แยกจัดการชุดสถิติอื่น ๆ เพิ่มเติมในระบบ DATASTORM',
+        ]);
+    }
+
+    private function load(): array
+    {
+        if (!is_file($this->file)) {
+            return [];
+        }
+        $raw = @file_get_contents($this->file);
+        $data = ($raw !== false && $raw !== '') ? json_decode($raw, true) : [];
+        return is_array($data) ? $data : [];
+    }
+
+    private function save(array $list): void
+    {
+        $dir = dirname($this->file);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $tmp = $this->file . '.tmp.' . bin2hex(random_bytes(4));
+        file_put_contents($tmp, json_encode($list, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        rename($tmp, $this->file);
+    }
+}
