@@ -19,6 +19,8 @@ final class Auth
     const LOCKOUT_SECONDS     = 900;  // 15 minutes
     const RATE_LIMIT_MAX      = 15;
     const RATE_LIMIT_WINDOW   = 900;  // 15 minutes
+    const REMEMBER_COOKIE     = 'ds_remember';
+    const REMEMBER_TTL        = 2592000; // 30 days
 
     private $pdo;
     private $dialect;
@@ -109,6 +111,15 @@ final class Auth
         self::start();
         $id = (isset($_SESSION['ds_user_id']) ? $_SESSION['ds_user_id'] : null);
         if ($id === null || $id === '') {
+            $rem = (string) (isset($_COOKIE[self::REMEMBER_COOKIE]) ? $_COOKIE[self::REMEMBER_COOKIE] : '');
+            if ($rem !== '') {
+                $row = $this->verifyRememberToken($rem);
+                if ($row !== null) {
+                    $this->establishSession((string) $row['id']);
+                    return $this->publicUser($row);
+                }
+                self::clearRememberCookie();
+            }
             return null;
         }
         $row = $this->findById((string) $id);
@@ -159,7 +170,7 @@ final class Auth
     }
 
     /** @return array{ok:bool, error?:string, user?:array} */
-    public function login($email, $password, $ip = null, $now = null) {
+    public function login($email, $password, $ip = null, $now = null, $remember = false) {
         $now = (isset($now) ? $now : time());
         $ip  = (isset($ip) ? $ip : $this->clientIp());
         if (!$this->consumeRateLimit($ip, $now)) {
@@ -206,7 +217,13 @@ final class Auth
         $this->recordLoginSuccess((string) $user['id'], $now, $newHash);
 
         $this->establishSession((string) $user['id']);
-        return ['ok' => true, 'user' => $this->publicUser($user)];
+        $freshUser = $this->findById((string) $user['id']) ?: $user;
+        if ($remember) {
+            self::setRememberCookie($this->makeRememberToken($freshUser, $now + self::REMEMBER_TTL), $now + self::REMEMBER_TTL);
+        } else {
+            self::clearRememberCookie();
+        }
+        return ['ok' => true, 'user' => $this->publicUser($freshUser)];
     }
 
     public function logout() {
@@ -225,6 +242,7 @@ final class Auth
             );
             session_destroy();
         }
+        self::clearRememberCookie();
     }
 
     public static function validatePassword($password) {
@@ -464,6 +482,76 @@ final class Auth
         $_SESSION['ds_login_at']  = $now;
         $_SESSION['ds_last_seen'] = $now;
         $_SESSION['ds_csrf']      = bin2hex(random_bytes(16));
+    }
+
+    private static function rememberSecret() {
+        $env = getenv('DS_REMEMBER_SECRET');
+        if ($env !== false && strlen($env) >= 16) {
+            return $env;
+        }
+        $file = __DIR__ . '/storage/.remember_secret';
+        if (is_file($file)) {
+            $raw = trim((string) @file_get_contents($file));
+            if (strlen($raw) >= 32) {
+                return $raw;
+            }
+        }
+        $dir = dirname($file);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $secret = bin2hex(random_bytes(32));
+        @file_put_contents($file, $secret);
+        return $secret;
+    }
+
+    public function makeRememberToken(array $userRow, $expires) {
+        $uid = (string) (isset($userRow['id']) ? $userRow['id'] : '');
+        $pwHash = (string) (isset($userRow['password_hash']) ? $userRow['password_hash'] : (isset($userRow['password']) ? $userRow['password'] : ''));
+        $payload = $uid . '|' . $expires . '|' . substr($pwHash, 0, 24);
+        $sig = hash_hmac('sha256', $payload, self::rememberSecret());
+        return $uid . '.' . $expires . '.' . $sig;
+    }
+
+    public function verifyRememberToken($token, $now = null) {
+        $now = ($now !== null) ? $now : time();
+        $parts = explode('.', (string) $token);
+        if (count($parts) !== 3) {
+            return null;
+        }
+        list($uid, $expStr, $sig) = $parts;
+        if ($uid === '' || !ctype_digit($expStr) || !preg_match('/^[a-f0-9]{64}$/', $sig)) {
+            return null;
+        }
+        $expires = (int) $expStr;
+        if ($expires < $now) {
+            return null;
+        }
+        $row = $this->findById($uid);
+        if (!$row || !empty($row['suspended'])) {
+            return null;
+        }
+        $expected = $this->makeRememberToken($row, $expires);
+        return hash_equals($expected, (string) $token) ? $row : null;
+    }
+
+    private static function setRememberCookie($token, $expires) {
+        if (PHP_SAPI === 'cli') {
+            return;
+        }
+        $port = isset($_SERVER['SERVER_PORT']) ? (int) $_SERVER['SERVER_PORT'] : 0;
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($port === 443);
+        setcookie(self::REMEMBER_COOKIE, $token, (int) $expires, '/', '', $isHttps, true);
+    }
+
+    private static function clearRememberCookie() {
+        if (PHP_SAPI === 'cli') {
+            return;
+        }
+        unset($_COOKIE[self::REMEMBER_COOKIE]);
+        $port = isset($_SERVER['SERVER_PORT']) ? (int) $_SERVER['SERVER_PORT'] : 0;
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($port === 443);
+        setcookie(self::REMEMBER_COOKIE, '', time() - 42000, '/', '', $isHttps, true);
     }
 
     private function publicUser(array $u) {

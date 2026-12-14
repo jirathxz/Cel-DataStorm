@@ -16,9 +16,11 @@ modal_app.py
 # runtime storage & local database state
 php/storage/*.sqlite
 php/storage/*.json
+php/storage/.*
 php/storage/sources/
 php/storage/*.tmp.*
 php56/php/storage/*.sqlite
 php56/php/storage/*.json
+php56/php/storage/.*
 php56/php/storage/sources/
 php56/php/storage/*.tmp.*

@@ -159,7 +159,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         exit;
     } elseif ($action === 'login') {
         $mode = 'login';
-        $res = $auth->login((string) ($_POST['email'] ?? ''), (string) ($_POST['password'] ?? ''));
+        $res = $auth->login((string) ($_POST['email'] ?? ''), (string) ($_POST['password'] ?? ''), null, null, !empty($_POST['remember']));
         if ($res['ok']) {
             header('Location: ' . $next);
             exit;
@@ -434,6 +434,11 @@ function fmtNum(float|int|null $n): string
                   <button class="ds-btn ds-btn--secondary ds-btn--icon" type="button" data-pw-toggle="login-password" aria-label="แสดงหรือซ่อนรหัสผ่าน"><?= DataStorm::icon('eye', ['size' => 'sm']) ?></button>
                 </div>
               </div>
+
+              <label class="ds-check" style="margin-top:-0.15rem">
+                <input class="ds-checkbox" type="checkbox" name="remember" value="1">
+                <span>จดจำการเข้าสู่ระบบ (30 วัน)</span>
+              </label>
 
               <button class="ds-btn ds-btn--primary ds-btn--block" type="submit"><?= DataStorm::icon('lock', ['size' => 'sm']) ?> เข้าสู่ระบบ</button>
 
