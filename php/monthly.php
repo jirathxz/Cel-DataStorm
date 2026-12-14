@@ -439,27 +439,28 @@ function fmtDisp(float|int $n): string
     }
     .ita-todo-item {
       display: grid;
-      grid-template-columns: 1.5rem minmax(0, 1fr) 10.5rem 13rem;
+      grid-template-columns: 1.5rem minmax(0, 1fr) 10.5rem 13.5rem;
       align-items: center;
-      gap: 0.45rem 0.9rem;
-      padding: 0.75rem 1.1rem;
-      border-top: 1px solid color-mix(in srgb, var(--ds-foreground) 6%, transparent);
-      border-left: 3px solid #ef4444;
-      background: color-mix(in srgb, #ef4444 2.5%, var(--ds-surface-1));
+      gap: 0.45rem 1rem;
+      padding: 0.85rem 1.2rem;
+      border-top: 1px solid color-mix(in srgb, var(--ds-foreground) 5%, transparent);
+      border-left: 3px solid rgba(225, 29, 72, 0.42);
+      background: var(--ds-surface-1);
       transition: background-color 150ms ease, border-left-color 150ms ease;
     }
     .ita-todo-item:hover {
-      background: color-mix(in srgb, #ef4444 5%, var(--ds-surface-1));
+      background: var(--ds-surface-2);
     }
     .ita-todo-item:focus-within {
       background: var(--ds-surface-1);
+      border-left-color: rgba(225, 29, 72, 0.72);
     }
     .ita-todo-item.is-done {
-      border-left-color: #22c55e;
-      background: color-mix(in srgb, #22c55e 4%, var(--ds-surface-1));
+      border-left-color: rgba(22, 163, 74, 0.65);
+      background: color-mix(in srgb, #16a34a 2.5%, var(--ds-surface-1));
     }
     .ita-todo-item.is-done:hover {
-      background: color-mix(in srgb, #22c55e 7%, var(--ds-surface-1));
+      background: color-mix(in srgb, #16a34a 4.5%, var(--ds-surface-1));
     }
     .ita-todo-item[hidden] { display: none; }
     .ita-todo-check {
@@ -469,16 +470,16 @@ function fmtDisp(float|int $n): string
       width: 1.45rem;
       height: 1.45rem;
       border-radius: var(--ds-radius-full);
-      background: rgba(239, 68, 68, 0.14);
-      color: #dc2626;
+      background: rgba(225, 29, 72, 0.08);
+      color: #e11d48;
       flex: none;
     }
-    [data-theme="dark"] .ita-todo-check { color: #f87171; }
+    [data-theme="dark"] .ita-todo-check { background: rgba(251, 113, 133, 0.14); color: #fda4af; }
     .ita-todo-item.is-done .ita-todo-check {
-      background: rgba(34, 197, 94, 0.16);
-      color: #16a34a;
+      background: rgba(22, 163, 74, 0.11);
+      color: #15803d;
     }
-    [data-theme="dark"] .ita-todo-item.is-done .ita-todo-check { color: #4ade80; }
+    [data-theme="dark"] .ita-todo-item.is-done .ita-todo-check { background: rgba(74, 222, 128, 0.14); color: #4ade80; }
     .ita-todo-icon-done { display: none; }
     .ita-todo-icon-pending { display: inline-flex; }
     .ita-todo-item.is-done .ita-todo-icon-done { display: inline-flex; }
@@ -522,27 +523,28 @@ function fmtDisp(float|int $n): string
     .ita-todo-in {
       flex: 1;
       min-width: 0;
-      height: 2.3rem;
+      height: 2.35rem;
       padding: 0 0.75rem;
       text-align: right;
       font-size: var(--ds-text-sm);
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      background: var(--ds-background);
-      border: 1px solid color-mix(in srgb, var(--ds-foreground) 12%, transparent);
+      background: var(--ds-surface-1);
+      border: 1px solid color-mix(in srgb, var(--ds-foreground) 13%, transparent);
       border-radius: var(--ds-radius-md);
       color: var(--ds-foreground);
-      transition: border-color 140ms ease;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
     }
     .ita-todo-in::placeholder {
       color: var(--ds-muted-foreground);
       font-weight: 400;
       font-size: var(--ds-text-xs);
-      opacity: 0.55;
+      opacity: 0.5;
     }
     .ita-todo-in:focus {
       outline: none;
       border-color: var(--ds-foreground);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-foreground) 7%, transparent);
     }
     .ita-todo-foot {
       display: flex;
