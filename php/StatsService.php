@@ -747,10 +747,11 @@ final class StatsService
             return ['services' => 0, 'cells' => 0];
         }
 
-        // Existing services indexed by normalized name.
+        // Existing services indexed by normalized name+unit (so ": คน" and ": ครั้ง" stay distinct).
         $byName = [];
         foreach ($this->listServices(false) as $s) {
-            $byName[mb_strtolower(trim((string) $s['name']))] = (int) $s['id'];
+            $nk = mb_strtolower(trim((string) $s['name'])) . "\0" . mb_strtolower(trim((string) ($s['unit'] ?? 'ครั้ง')));
+            $byName[$nk] = (int) $s['id'];
         }
 
         $grid = [];
@@ -766,23 +767,31 @@ final class StatsService
             $owner = ($ownerCol !== null) ? trim((string) ($row[$ownerCol] ?? '')) : '';
             $unit  = ($unitCol !== null && trim((string) ($row[$unitCol] ?? '')) !== '') ? trim((string) ($row[$unitCol] ?? '')) : 'ครั้ง';
             $cleanName = $rawName;
-            if ($ownerCol === null && $owner === '' && preg_match('/\(([^()]{2,40})\)\s*$/u', $cleanName, $om)) {
-                $cand = trim($om[1]);
-                $isQualifier = (bool) preg_match('/^(จำนวน|overview|ปี|พ\.ศ\.|ราย|คน|ครั้ง|เล่ม|เรื่อง|ชิ้น|ภาพ|ชั่วโมง|บาท|ชุด|แห่ง)|[\d\/:]/iu', $cand);
-                if (!$isQualifier) {
-                    $owner = $cand;
-                    $cleanName = trim(substr($cleanName, 0, -strlen($om[0])));
+            if ($ownerCol === null && $owner === '' && preg_match_all('/\(([^()]{2,40})\)/u', $cleanName, $oms)) {
+                for ($oi = count($oms[1]) - 1; $oi >= 0; $oi--) {
+                    $cand = trim($oms[1][$oi]);
+                    $isQualifier = (bool) preg_match('/^(จำนวน|overview|outmessages|ปี|พ\.ศ\.|ราย|คน|ครั้ง|เล่ม|เรื่อง|ชิ้น|ภาพ|ชั่วโมง|บาท|ชุด|แห่ง)|[\d\/:]/iu', $cand);
+                    if (!$isQualifier) {
+                        $owner = $cand;
+                        $cleanName = trim(str_replace($oms[0][$oi], '', $cleanName));
+                        $cleanName = preg_replace('/\((?:outmessages)\)/iu', '', $cleanName);
+                        $cleanName = trim((string) preg_replace('/\s{2,}/', ' ', $cleanName));
+                        break;
+                    }
                 }
             }
-            if ($unitCol === null && preg_match('/:\s*([^\s:(]{1,20})\s*$/u', $cleanName, $um)) {
+            if ($unitCol === null && preg_match('/:\s*\(?([^\s:()]{1,20})\)?\s*$/u', $cleanName, $um)) {
                 $unit = trim($um[1]);
                 $cleanName = trim(substr($cleanName, 0, -strlen($um[0])));
+            } elseif ($unitCol === null && preg_match('/:\s*\(([^\s:()]{1,20})\)\s+/u', $cleanName, $um)) {
+                $unit = trim($um[1]);
+                $cleanName = trim(str_replace($um[0], ' ', $cleanName));
             }
             if ($cleanName === '') {
                 continue;
             }
 
-            $key = mb_strtolower($cleanName);
+            $key = mb_strtolower($cleanName) . "\0" . mb_strtolower($unit);
             if (!isset($byName[$key])) {
                 $byName[$key] = $this->createService($cleanName, $unit, $owner, 'นำเข้าจากไฟล์');
             }
