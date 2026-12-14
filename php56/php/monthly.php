@@ -678,6 +678,10 @@ function fmtDisp($n) {
                   <button type="button" class="ds-tab" data-status="done">กรอกแล้ว (<span id="cnt-done"><?= $doneVisible ?></span>)</button>
                   <button type="button" class="ds-tab" data-status="all">ทั้งหมด (<?= $totalVisible ?>)</button>
                 </div>
+                <div class="ds-tabs__list" role="group" aria-label="มุมมองการแสดงผล" id="todo-layout-toggle">
+                  <button type="button" class="ds-tab is-active" data-layout="list">List</button>
+                  <button type="button" class="ds-tab" data-layout="card">Card</button>
+                </div>
               </div>
             <?php endif; ?>
           </div>
@@ -756,11 +760,19 @@ function fmtDisp($n) {
                     <?php $simGroups = WorkspaceStore::groupSimilarServices($owItems, 80.0); ?>
                     <?php foreach ($simGroups as $sg): ?>
                       <?php if ($sg['is_group']): ?>
-                        <div class="ds-sim-group">
-                          <div class="ds-sim-group__head">
-                            <span class="ds-sim-group__title"><?= DataStorm::icon('folder', ['size' => 'sm']) ?> <?= DataStorm::esc($sg['label']) ?></span>
-                            <span class="ds-sim-group__meta"><?= count($sg['items']) ?> รายการ (<?= DataStorm::esc(implode(' / ', $sg['units'])) ?>)</span>
-                          </div>
+                        <details class="ds-subfolder" data-todo-subfolder open>
+                          <summary class="ds-subfolder__head">
+                            <span class="ds-subfolder__title">
+                              <?= DataStorm::icon('chevron-right', ['size' => 'sm', 'class' => 'ds-subfolder__chev']) ?>
+                              <?= DataStorm::icon('folder', ['size' => 'sm']) ?>
+                              <span class="ds-subfolder__path">
+                                <span class="ds-text-muted"><?= DataStorm::esc($owKey) ?> /</span>
+                                <strong><?= DataStorm::esc($sg['label']) ?></strong>
+                              </span>
+                            </span>
+                            <span class="ds-subfolder__meta"><?= count($sg['items']) ?> รายการ (<?= DataStorm::esc(implode(' / ', $sg['units'])) ?>)</span>
+                          </summary>
+                          <div class="ds-subfolder__body">
                       <?php endif; ?>
                     <?php foreach ($sg['items'] as $r): ?>
                       <?php
@@ -837,7 +849,8 @@ function fmtDisp($n) {
                       </div>
                     <?php endforeach; ?>
                       <?php if ($sg['is_group']): ?>
-                        </div>
+                          </div>
+                        </details>
                       <?php endif; ?>
                     <?php endforeach; ?>
                   </div>
@@ -1209,8 +1222,32 @@ function fmtDisp($n) {
             pill.textContent = gDone + ' / ' + gItems.length + ' รายการ';
             pill.classList.toggle('is-all-done', gItems.length > 0 && gDone === gItems.length);
           }
+          grp.querySelectorAll('[data-todo-subfolder]').forEach((sub) => {
+            const subShown = Array.from(sub.querySelectorAll('[data-todo-item]')).filter((el) => !el.hidden).length;
+            sub.hidden = subShown === 0;
+          });
         });
       };
+
+      const layoutBar = document.getElementById('todo-layout-toggle');
+      if (layoutBar) {
+        const applyLayout = (mode) => {
+          const isCard = mode === 'card';
+          list.classList.toggle('is-card-view', isCard);
+          layoutBar.querySelectorAll('[data-layout]').forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.layout === (isCard ? 'card' : 'list'));
+          });
+          try { localStorage.setItem('ds_todo_layout', isCard ? 'card' : 'list'); } catch (e) {}
+        };
+        try {
+          const savedLayout = localStorage.getItem('ds_todo_layout');
+          if (savedLayout === 'card' || savedLayout === 'list') applyLayout(savedLayout);
+        } catch (e) {}
+        layoutBar.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-layout]');
+          if (btn) applyLayout(btn.dataset.layout);
+        });
+      }
 
       const applyFilter = () => {
         let done = 0;
