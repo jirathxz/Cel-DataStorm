@@ -31,7 +31,7 @@ if (!in_array($tab, ['profile', 'stats', 'users', 'feedback'], true) || (!$isAdm
     $tab = $isAdmin ? 'stats' : 'profile';
 }
 $section = (string) ($_REQUEST['section'] ?? 'chart');
-if (!in_array($section, ['chart', 'mapping', 'owners', 'table', 'files', 'manage', 'targets', 'audit'], true)) {
+if (!in_array($section, ['chart', 'mapping', 'owners', 'table', 'files', 'manage', 'targets', 'audit', 'workspaces'], true)) {
     $section = 'chart';
 }
 
@@ -190,6 +190,60 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             } else {
                 $wsStore->delete($delWsId, WorkspaceStore::DEFAULT_ID);
                 header('Location: ../index.php?ws=' . WorkspaceStore::DEFAULT_ID);
+                exit;
+            }
+        } elseif ($action === 'create_workspace_item') {
+            $section = 'workspaces';
+            $prevWsId = (string) $wsCurrent['id'];
+            $created = null;
+            try {
+                $created = $wsStore->create((string) ($_POST['ws_name'] ?? ''), (string) ($_POST['ws_desc'] ?? ''));
+                $wsYear = isset($_POST['ws_year']) ? max(2560, min(2600, (int) $_POST['ws_year'])) : $selectedYear;
+                $hasUpload = isset($_FILES['ws_source_file']) && ($_FILES['ws_source_file']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK;
+                if ($hasUpload) {
+                    WorkspaceStore::importSourceFileForYear(
+                        (string) $created['id'],
+                        $wsYear,
+                        (string) $_FILES['ws_source_file']['tmp_name'],
+                        (string) ($_FILES['ws_source_file']['name'] ?? 'source.xlsx'),
+                        (string) ($user['name'] ?? 'system')
+                    );
+                }
+                $_SESSION['ds_workspace'] = $prevWsId;
+                $stats->logAudit((string) $user['id'], (string) $user['name'], 'create_workspace', 'workspace', (string) $created['id']);
+                header('Location: settings.php?tab=stats&section=workspaces&year=' . $selectedYear . '&flash=' . urlencode('สร้างพื้นที่ทำงาน "' . $created['name'] . '" เรียบร้อยแล้ว'));
+                exit;
+            } catch (Throwable $e) {
+                if ($created !== null && !empty($created['id'])) {
+                    $wsStore->delete((string) $created['id'], $prevWsId);
+                }
+                $error = $e->getMessage();
+            }
+        } elseif ($action === 'update_workspace_item') {
+            $section = 'workspaces';
+            $targetWsId = (string) ($_POST['ws_id'] ?? '');
+            if ($targetWsId === '') {
+                $error = 'ไม่พบรหัสพื้นที่ทำงาน';
+            } else {
+                $wsStore->updateConfig($targetWsId, [
+                    'name'         => (string) ($_POST['ws_name'] ?? ''),
+                    'desc'         => (string) ($_POST['ws_desc'] ?? ''),
+                    'deadline_day' => (int) ($_POST['deadline_day'] ?? 0),
+                ]);
+                $stats->logAudit((string) $user['id'], (string) $user['name'], 'update_workspace', 'workspace', $targetWsId);
+                header('Location: settings.php?tab=stats&section=workspaces&year=' . $selectedYear . '&flash=' . urlencode('อัปเดตข้อมูลพื้นที่ทำงานเรียบร้อยแล้ว'));
+                exit;
+            }
+        } elseif ($action === 'delete_workspace_item') {
+            $section = 'workspaces';
+            $delWsId = (string) ($_POST['ws_id'] ?? '');
+            if ($delWsId === '' || $delWsId === WorkspaceStore::DEFAULT_ID) {
+                $error = 'ไม่สามารถลบพื้นที่ทำงานหลัก (ita-eservice) ได้';
+            } else {
+                $fallbackId = ((string) $wsCurrent['id'] === $delWsId) ? WorkspaceStore::DEFAULT_ID : (string) $wsCurrent['id'];
+                $wsStore->delete($delWsId, $fallbackId);
+                $stats->logAudit((string) $user['id'], (string) $user['name'], 'delete_workspace', 'workspace', $delWsId);
+                header('Location: settings.php?tab=stats&section=workspaces&year=' . $selectedYear . '&flash=' . urlencode('ลบพื้นที่ทำงานเรียบร้อยแล้ว'));
                 exit;
             }
         } elseif ($action === 'update_service') {
@@ -769,30 +823,33 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
             </a>
             <?php if ($isAdmin): ?>
               <div class="ds-settings-nav__sep"></div>
-              <span class="ds-settings-nav__group">ลำดับตั้งค่าพื้นที่ทำงาน</span>
+              <span class="ds-settings-nav__group">ตั้งค่าพื้นที่ทำงาน</span>
+              <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'workspaces') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=workspaces&amp;year=<?= $selectedYear ?>">
+                <?= DataStorm::icon('folder', ['size' => 'sm']) ?> จัดการพื้นที่ทำงาน
+              </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'files') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=files&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('upload', ['size' => 'sm']) ?> 1. ไฟล์ข้อมูลหลักประจำปี
+                <?= DataStorm::icon('upload', ['size' => 'sm']) ?> ไฟล์ข้อมูลหลักประจำปี
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'manage') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=manage&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('lock', ['size' => 'sm']) ?> 2. จัดการรายการ &amp; ล็อกเดือน
+                <?= DataStorm::icon('lock', ['size' => 'sm']) ?> จัดการรายการ &amp; ล็อกเดือน
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'owners') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=owners&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('user', ['size' => 'sm']) ?> 3. ผู้รับผิดชอบแต่ละแถว
+                <?= DataStorm::icon('user', ['size' => 'sm']) ?> ผู้รับผิดชอบแต่ละแถว
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'mapping') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=mapping&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('link', ['size' => 'sm']) ?> 4. จับคู่ผู้รับผิดชอบ
+                <?= DataStorm::icon('link', ['size' => 'sm']) ?> จับคู่ผู้รับผิดชอบ
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'table') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=table&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('file', ['size' => 'sm']) ?> 5. ตารางและสูตรคำนวณ
+                <?= DataStorm::icon('file', ['size' => 'sm']) ?> ตารางและสูตรคำนวณ
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'targets') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=targets&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('check-circle', ['size' => 'sm']) ?> 6. เป้าหมาย KPI รายปี
+                <?= DataStorm::icon('check-circle', ['size' => 'sm']) ?> เป้าหมาย KPI รายปี
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'chart') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=chart&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('settings', ['size' => 'sm']) ?> 7. รูปแบบกราฟ
+                <?= DataStorm::icon('settings', ['size' => 'sm']) ?> รูปแบบกราฟ
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'audit') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=audit&amp;year=<?= $selectedYear ?>">
-                <?= DataStorm::icon('clock', ['size' => 'sm']) ?> 8. ประวัติการแก้ไข
+                <?= DataStorm::icon('clock', ['size' => 'sm']) ?> ประวัติการแก้ไข
               </a>
               <div class="ds-settings-nav__sep"></div>
               <span class="ds-settings-nav__group">ผู้ดูแลระบบ</span>
@@ -2258,6 +2315,108 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                       </table>
                     </div>
                   <?php endif; ?>
+                </section>
+                <?php elseif ($section === 'workspaces'): ?>
+                <form method="post" enctype="multipart/form-data" class="ds-bento-card ds-bento-12">
+                  <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                  <input type="hidden" name="action" value="create_workspace_item">
+                  <input type="hidden" name="tab" value="stats">
+                  <input type="hidden" name="section" value="workspaces">
+                  <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                  <div class="ds-bento-card__head ds-wrap" style="gap:0.75rem">
+                    <div>
+                      <h2 class="ds-bento-card__title">สร้างพื้นที่ทำงานใหม่</h2>
+                      <p class="ds-bento-card__sub" style="margin-top:0.2rem">เพิ่มพื้นที่ทำงานเพื่อแยกจัดการชุดสถิติและผู้รับผิดชอบ (รองรับนำเข้าไฟล์เริ่มต้น)</p>
+                    </div>
+                    <button class="ds-btn ds-btn--primary ds-btn--sm" type="submit"><?= DataStorm::icon('plus', ['size' => 'sm']) ?> สร้างพื้นที่ทำงาน</button>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.75rem">
+                    <div class="ds-field">
+                      <label class="ds-label" for="ws_new_name">ชื่อพื้นที่ทำงาน</label>
+                      <input class="ds-input ds-input--surface" id="ws_new_name" name="ws_name" placeholder="เช่น สถิติการบริการ" required>
+                    </div>
+                    <div class="ds-field">
+                      <label class="ds-label" for="ws_new_desc">คำอธิบาย</label>
+                      <input class="ds-input ds-input--surface" id="ws_new_desc" name="ws_desc" placeholder="รายละเอียดโดยย่อ">
+                    </div>
+                    <div class="ds-field">
+                      <label class="ds-label" for="ws_new_year">ปีข้อมูลเริ่มต้น</label>
+                      <select class="ds-input ds-input--surface" id="ws_new_year" name="ws_year">
+                        <?php foreach ($yearOptions as $yOpt): ?>
+                          <option value="<?= $yOpt ?>" <?= $yOpt === $selectedYear ? 'selected' : '' ?>>พ.ศ. <?= $yOpt ?></option>
+                        <?php endforeach; ?>
+                      </select>
+                    </div>
+                    <div class="ds-field">
+                      <label class="ds-label" for="ws_new_file">ไฟล์เริ่มต้น (ไม่บังคับ)</label>
+                      <input class="ds-input ds-input--surface" id="ws_new_file" name="ws_source_file" type="file" accept=".xlsx,.csv,.tsv,.ods,.json">
+                    </div>
+                  </div>
+                </form>
+
+                <section class="ds-bento-card ds-bento-12">
+                  <div class="ds-bento-card__head">
+                    <div>
+                      <h2 class="ds-bento-card__title">รายการพื้นที่ทำงานทั้งหมด (<?= count($wsAll) ?>)</h2>
+                      <p class="ds-bento-card__sub" style="margin-top:0.2rem">แก้ไขชื่อ คำอธิบาย วันปิดรับข้อมูล สลับใช้งาน หรือลบพื้นที่ทำงานได้โดยตรง</p>
+                    </div>
+                  </div>
+                  <div class="ds-stack" style="gap:0.75rem">
+                    <?php foreach ($wsAll as $wsItem): ?>
+                      <?php
+                        $wId = (string) $wsItem['id'];
+                        $isCurWs = $wId === (string) $wsCurrent['id'];
+                        $isDefWs = $wId === WorkspaceStore::DEFAULT_ID;
+                      ?>
+                      <div style="border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);padding:0.85rem 1rem">
+                        <div class="ds-row ds-justify-between ds-wrap ds-gap-2" style="margin-bottom:0.6rem">
+                          <div class="ds-row ds-gap-2 ds-wrap">
+                            <strong><?= DataStorm::esc((string) $wsItem['name']) ?></strong>
+                            <span class="ds-text-xs ds-text-muted" style="font-family:var(--ds-font-mono)"><?= DataStorm::esc($wId) ?></span>
+                            <?php if ($isDefWs): ?>
+                              <span class="ds-owner-pill">หลัก</span>
+                            <?php endif; ?>
+                            <?php if ($isCurWs): ?>
+                              <span class="ds-owner-pill" style="background:var(--ds-foreground);color:var(--ds-background)">กำลังใช้งาน</span>
+                            <?php endif; ?>
+                          </div>
+                          <div class="ds-row ds-gap-2">
+                            <?php if (!$isCurWs): ?>
+                              <a class="ds-btn ds-btn--secondary ds-btn--sm" href="../index.php?ws=<?= urlencode($wId) ?>"><?= DataStorm::icon('external-link', ['size' => 'sm']) ?> เปิดใช้งาน</a>
+                            <?php endif; ?>
+                            <?php if (!$isDefWs): ?>
+                              <form method="post" style="margin:0" onsubmit="return confirm('ยืนยันลบพื้นที่ทำงานนี้? ข้อมูลภายในจะถูกลบทั้งหมด')">
+                                <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                                <input type="hidden" name="action" value="delete_workspace_item">
+                                <input type="hidden" name="ws_id" value="<?= DataStorm::esc($wId) ?>">
+                                <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                                <button type="submit" class="ds-btn ds-btn--ghost-danger ds-btn--sm"><?= DataStorm::icon('trash', ['size' => 'sm']) ?> ลบ</button>
+                              </form>
+                            <?php endif; ?>
+                          </div>
+                        </div>
+                        <form method="post" style="display:grid;grid-template-columns:1.2fr 1.6fr 120px auto;gap:0.6rem;align-items:end">
+                          <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                          <input type="hidden" name="action" value="update_workspace_item">
+                          <input type="hidden" name="ws_id" value="<?= DataStorm::esc($wId) ?>">
+                          <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                          <div class="ds-field" style="margin:0">
+                            <label class="ds-label">ชื่อพื้นที่ทำงาน</label>
+                            <input class="ds-input ds-input--surface" name="ws_name" value="<?= DataStorm::esc((string) $wsItem['name']) ?>" required>
+                          </div>
+                          <div class="ds-field" style="margin:0">
+                            <label class="ds-label">คำอธิบาย</label>
+                            <input class="ds-input ds-input--surface" name="ws_desc" value="<?= DataStorm::esc((string) ($wsItem['desc'] ?? '')) ?>">
+                          </div>
+                          <div class="ds-field" style="margin:0">
+                            <label class="ds-label">วันปิดรับ (0–28)</label>
+                            <input class="ds-input ds-input--surface" name="deadline_day" type="number" min="0" max="28" value="<?= (int) ($wsItem['deadline_day'] ?? 0) ?>">
+                          </div>
+                          <button type="submit" class="ds-btn ds-btn--primary ds-btn--sm"><?= DataStorm::icon('check', ['size' => 'sm']) ?> บันทึก</button>
+                        </form>
+                      </div>
+                    <?php endforeach; ?>
+                  </div>
                 </section>
                 <?php endif; ?>
               </div>
