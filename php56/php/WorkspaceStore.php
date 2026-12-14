@@ -1256,7 +1256,7 @@ final class WorkspaceStore
         }
 
         return '<div class="ds-dropdown ds-dropdown--right ds-notif-dropdown" data-ds="dropdown">'
-            . '<button type="button" class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon ds-notif-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="กล่องข้อความแจ้งเตือน">'
+            . '<button type="button" class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon ds-dropdown__trigger ds-notif-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="กล่องข้อความแจ้งเตือน">'
             . DataStorm::icon('bell', ['size' => 'sm']) . $badge
             . '</button>'
             . '<div class="ds-dropdown__menu ds-notif-menu" role="menu">' . $head . $listHtml . '</div>'

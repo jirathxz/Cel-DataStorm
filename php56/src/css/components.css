@@ -1915,6 +1915,15 @@
   padding: 0;
   overflow: hidden;
 }
+@media (max-width: 640px) {
+  .ds-notif-dropdown { position: static; }
+  .ds-notif-dropdown .ds-notif-menu {
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    top: 3.35rem;
+  }
+}
 .ds-notif-menu__head {
   display: flex;
   align-items: center;
