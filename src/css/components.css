@@ -2160,6 +2160,91 @@ input[type="file"].ds-input::file-selector-button {
   flex: 1;
   width: auto;
 }
+
+/* ---- Quiz Mode (Step-by-step Focus Input) ---- */
+.ds-quiz {
+  max-width: 640px;
+  margin: 0.75rem auto 1.5rem;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-background);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+.ds-quiz__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.ds-quiz__step {
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: var(--ds-muted-foreground);
+}
+.ds-quiz__path {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted-foreground);
+}
+.ds-quiz__question {
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ds-foreground);
+  margin: 0;
+}
+.ds-quiz__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted-foreground);
+}
+.ds-quiz__input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.ds-quiz__input {
+  flex: 1;
+  min-width: 0;
+  height: 3.1rem;
+  padding: 0 1rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-2, var(--ds-background));
+  color: var(--ds-foreground);
+}
+.ds-quiz__input:focus {
+  outline: none;
+  border-color: var(--ds-foreground);
+}
+.ds-quiz__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--ds-border);
+}
+.ds-quiz__done {
+  text-align: center;
+  padding: 1.25rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
 .ds-group-row td {
   background: var(--ds-surface-2, rgba(0, 0, 0, 0.03));
   font-size: var(--ds-text-xs);

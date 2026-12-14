@@ -683,6 +683,7 @@ function fmtDisp(float|int $n): string
                 <div class="ds-tabs__list" role="group" aria-label="มุมมองการแสดงผล" id="todo-layout-toggle">
                   <button type="button" class="ds-tab is-active" data-layout="list">List</button>
                   <button type="button" class="ds-tab" data-layout="card">Card</button>
+                  <button type="button" class="ds-tab" data-layout="quiz">Quiz</button>
                 </div>
               </div>
             <?php endif; ?>
@@ -785,11 +786,18 @@ function fmtDisp(float|int $n): string
                         $isFormulaCard = !empty($r['is_formula']);
                         $prevVal = $prevMonth !== null ? $r['months'][$prevMonth] : ($prevDecMap[$sid] ?? null);
                         $otherMonths = $r['total'] - ($curVal ?? 0.0);
+                        $canEditTodoItem = !$isFormulaCard && ($isAdmin || (isset($allowedServiceIds[$sid]) && !$isCurMonthLocked));
+                        $subLabel = $sg['is_group'] ? $sg['label'] : '';
                       ?>
                       <div class="ita-todo-item <?= $isDone ? 'is-done' : '' ?>"
                            data-todo-item
                            data-done="<?= $isDone ? '1' : '0' ?>"
                            data-formula-row="<?= $isFormulaCard ? '1' : '0' ?>"
+                           data-editable="<?= $canEditTodoItem ? '1' : '0' ?>"
+                           data-title="<?= DataStorm::esc((string) $s['name']) ?>"
+                           data-unit="<?= DataStorm::esc((string) $s['unit']) ?>"
+                           data-owner="<?= DataStorm::esc($owKey) ?>"
+                           data-subpath="<?= DataStorm::esc($subLabel) ?>"
                            data-search="<?= DataStorm::esc(mb_strtolower((string) $s['name'] . ' ' . $owKey)) ?>"
                            data-prev="<?= $prevVal !== null ? DataStorm::esc((string) $prevVal) : '' ?>"
                            data-other="<?= DataStorm::esc((string) $otherMonths) ?>">
@@ -864,6 +872,8 @@ function fmtDisp(float|int $n): string
               <div style="margin-bottom:0.5rem;color:var(--ds-success)"><?= DataStorm::icon('check-circle', ['size' => 'xl']) ?></div>
               กรอกครบทุกรายการในตัวกรองนี้แล้ว
             </div>
+
+            <div class="ds-quiz" id="todo-quiz-stage" hidden></div>
 
             <div class="ita-sticky-save">
               <div class="ds-row ds-gap-3" style="flex-wrap:wrap">
@@ -1232,18 +1242,138 @@ function fmtDisp(float|int $n): string
       };
 
       const layoutBar = document.getElementById('todo-layout-toggle');
+      const quizStage = document.getElementById('todo-quiz-stage');
+      let currentLayout = 'list';
+      let quizQueue = [];
+      let quizIdx = 0;
+
+      const buildQuizQueue = () => {
+        const editable = items.filter((el) => el.dataset.editable === '1');
+        const pending = editable.filter((el) => el.dataset.done !== '1');
+        quizQueue = pending.length > 0 ? pending : editable;
+        if (quizIdx >= quizQueue.length) quizIdx = 0;
+      };
+
+      const renderQuiz = () => {
+        if (!quizStage || currentLayout !== 'quiz') return;
+        const emptyEl = document.getElementById('todo-empty');
+        if (emptyEl) emptyEl.hidden = true;
+
+        if (!quizQueue.length) {
+          quizStage.innerHTML = '<div class="ds-quiz__done">'
+            + '<div class="ds-text-sm ds-text-muted">ไม่มีรายการที่สามารถกรอกได้ในสิทธิ์ของคุณ</div>'
+            + '<button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" data-quiz-exit>กลับไปมุมมอง List</button>'
+            + '</div>';
+          return;
+        }
+        if (quizIdx >= quizQueue.length) {
+          const filledNow = quizQueue.filter((el) => {
+            const inp = el.querySelector('[data-todo-input]');
+            return inp && inp.value.trim() !== '';
+          }).length;
+          quizStage.innerHTML = '<div class="ds-quiz__done">'
+            + '<div style="font-size:1.5rem;font-weight:700">ทำครบทั้งหมด ' + quizQueue.length + ' ข้อแล้ว!</div>'
+            + '<p class="ds-text-sm ds-text-muted" style="margin:0">กรอกข้อมูลแล้ว ' + filledNow + ' / ' + quizQueue.length + ' รายการ — กดบันทึกเพื่อส่งข้อมูลเข้าสู่ระบบ</p>'
+            + '<div class="ds-row ds-gap-2 ds-wrap" style="justify-content:center;margin-top:0.5rem">'
+            + '<button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" data-quiz-restart>ทบทวนใหม่ตั้งแต่ข้อ 1</button>'
+            + '<button type="submit" class="ds-btn ds-btn--primary">บันทึกสถิติทั้งหมด</button>'
+            + '</div></div>';
+          return;
+        }
+
+        const item = quizQueue[quizIdx];
+        const origInput = item.querySelector('[data-todo-input]');
+        const title = item.dataset.title || '';
+        const unit = item.dataset.unit || '';
+        const owner = item.dataset.owner || '';
+        const subpath = item.dataset.subpath || '';
+        const prevVal = item.dataset.prev || '';
+        const otherVal = item.dataset.other || '0';
+        const pct = Math.round(((quizIdx + 1) / quizQueue.length) * 100);
+        const pathStr = subpath ? (owner + ' / ' + subpath) : owner;
+
+        quizStage.innerHTML = ''
+          + '<div class="ds-quiz__top">'
+          + '  <span class="ds-quiz__step">ข้อที่ ' + (quizIdx + 1) + ' จาก ' + quizQueue.length + '</span>'
+          + '  <span class="ds-quiz__path"><span></span></span>'
+          + '</div>'
+          + '<div class="ds-progress ita-progress-green" style="height:0.35rem"><div class="ds-progress__bar" style="width:' + pct + '%"></div></div>'
+          + '<h2 class="ds-quiz__question"></h2>'
+          + '<div class="ds-quiz__meta"></div>'
+          + '<div class="ds-quiz__input-row">'
+          + '  <input class="ds-quiz__input" id="quiz-active-input" type="number" step="any" min="0" placeholder="กรอกจำนวน (' + unit.replace(/"/g, '&quot;') + ')...">'
+          + '</div>'
+          + '<div class="ds-quiz__nav">'
+          + '  <button type="button" class="ds-btn ds-btn--ghost ds-btn--sm" data-quiz-prev ' + (quizIdx === 0 ? 'disabled' : '') + '>← ข้อก่อนหน้า</button>'
+          + '  <div class="ds-row ds-gap-2">'
+          + '    <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" data-quiz-skip>ข้าม</button>'
+          + '    <button type="button" class="ds-btn ds-btn--primary ds-btn--sm" data-quiz-next>' + (quizIdx === quizQueue.length - 1 ? 'เสร็จสิ้น ✓' : 'ถัดไป →') + '</button>'
+          + '  </div>'
+          + '</div>';
+
+        quizStage.querySelector('.ds-quiz__path span').textContent = pathStr;
+        quizStage.querySelector('.ds-quiz__question').textContent = title;
+        const metaEl = quizStage.querySelector('.ds-quiz__meta');
+        metaEl.textContent = 'หน่วย: ' + unit + (prevVal !== '' ? (' · เดือนก่อน: ' + Number(prevVal).toLocaleString('en-US')) : '') + ' · เดือนอื่นรวม: ' + Number(otherVal).toLocaleString('en-US');
+
+        const qInput = document.getElementById('quiz-active-input');
+        if (qInput && origInput) {
+          qInput.value = origInput.value;
+          const syncToForm = () => {
+            origInput.value = qInput.value;
+            origInput.dispatchEvent(new Event('input', { bubbles: true }));
+          };
+          qInput.addEventListener('input', syncToForm);
+          qInput.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              syncToForm();
+              quizIdx++;
+              renderQuiz();
+            }
+          });
+          setTimeout(() => qInput.focus(), 10);
+        }
+      };
+
+      if (quizStage) {
+        quizStage.addEventListener('click', (e) => {
+          if (e.target.closest('[data-quiz-prev]')) {
+            if (quizIdx > 0) { quizIdx--; renderQuiz(); }
+          } else if (e.target.closest('[data-quiz-skip]') || e.target.closest('[data-quiz-next]')) {
+            quizIdx++;
+            renderQuiz();
+          } else if (e.target.closest('[data-quiz-restart]')) {
+            quizIdx = 0;
+            renderQuiz();
+          } else if (e.target.closest('[data-quiz-exit]')) {
+            const listBtn = layoutBar ? layoutBar.querySelector('[data-layout="list"]') : null;
+            if (listBtn) listBtn.click();
+          }
+        });
+      }
+
       if (layoutBar) {
         const applyLayout = (mode) => {
-          const isCard = mode === 'card';
-          list.classList.toggle('is-card-view', isCard);
+          currentLayout = (mode === 'card' || mode === 'quiz') ? mode : 'list';
+          const isQuiz = currentLayout === 'quiz';
+          list.hidden = isQuiz;
+          list.classList.toggle('is-card-view', currentLayout === 'card');
+          if (quizStage) quizStage.hidden = !isQuiz;
           layoutBar.querySelectorAll('[data-layout]').forEach((b) => {
-            b.classList.toggle('is-active', b.dataset.layout === (isCard ? 'card' : 'list'));
+            b.classList.toggle('is-active', b.dataset.layout === currentLayout);
           });
-          try { localStorage.setItem('ds_todo_layout', isCard ? 'card' : 'list'); } catch (e) {}
+          try { localStorage.setItem('ds_todo_layout', currentLayout); } catch (e) {}
+          if (isQuiz) {
+            buildQuizQueue();
+            renderQuiz();
+          } else {
+            applyFilter();
+          }
         };
         try {
           const savedLayout = localStorage.getItem('ds_todo_layout');
-          if (savedLayout === 'card' || savedLayout === 'list') applyLayout(savedLayout);
+          if (savedLayout === 'card' || savedLayout === 'list' || savedLayout === 'quiz') applyLayout(savedLayout);
         } catch (e) {}
         layoutBar.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-layout]');
