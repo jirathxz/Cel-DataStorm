@@ -31,7 +31,7 @@ if (!in_array($tab, ['profile', 'stats', 'users', 'feedback'], true) || (!$isAdm
     $tab = $isAdmin ? 'stats' : 'profile';
 }
 $section = (string) ($_REQUEST['section'] ?? 'chart');
-if (!in_array($section, ['chart', 'mapping', 'owners', 'table', 'files', 'manage', 'targets', 'audit', 'workspaces'], true)) {
+if (!in_array($section, ['chart', 'mapping', 'owners', 'table', 'files', 'manage', 'targets', 'audit', 'workspaces', 'api'], true)) {
     $section = 'chart';
 }
 if ($wsCurrent === null && $tab === 'stats') {
@@ -253,6 +253,88 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 header('Location: settings.php?tab=stats&section=workspaces&year=' . $selectedYear . '&flash=' . urlencode('ลบพื้นที่ทำงานเรียบร้อยแล้ว'));
                 exit;
             }
+        } elseif ($action === 'api_probe') {
+            header('Content-Type: application/json; charset=UTF-8');
+            $res = WorkspaceStore::fetchJsonUrl(
+                (string) ($_POST['api_url'] ?? ''),
+                (string) ($_POST['api_method'] ?? 'GET'),
+                (string) ($_POST['api_headers'] ?? '')
+            );
+            if (!$res['ok']) {
+                echo json_encode(['ok' => false, 'error' => $res['error'], 'paths' => []], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $paths = WorkspaceStore::flattenJsonPaths($res['data'], '', 120);
+            echo json_encode(['ok' => true, 'paths' => $paths, 'error' => ''], JSON_UNESCAPED_UNICODE);
+            exit;
+        } elseif ($action === 'save_api_mapping') {
+            $section = 'api';
+            if ($wsCurrent === null) {
+                $error = 'ยังไม่มีพื้นที่ทำงาน';
+            } else {
+                $sid = (int) ($_POST['service_id'] ?? 0);
+                $url = trim((string) ($_POST['api_url'] ?? ''));
+                $jp  = trim((string) ($_POST['json_path'] ?? ''));
+                $mth = strtoupper(trim((string) ($_POST['api_method'] ?? 'GET')));
+                $hdr = trim((string) ($_POST['api_headers'] ?? ''));
+                if ($sid <= 0 || $url === '' || $jp === '' || !preg_match('#^https?://#i', $url)) {
+                    $error = 'กรุณาเลือกรายการบริการ ระบุ URL (http/https) และเลือก JSON Path ให้ครบถ้วน';
+                } else {
+                    $curMaps = is_array($wsCurrent['api_mappings'] ?? null) ? $wsCurrent['api_mappings'] : [];
+                    $nextMaps = array_values(array_filter($curMaps, static fn (array $m): bool => (int) ($m['service_id'] ?? 0) !== $sid));
+                    $nextMaps[] = [
+                        'service_id' => $sid,
+                        'url'        => $url,
+                        'method'     => in_array($mth, ['GET', 'POST'], true) ? $mth : 'GET',
+                        'headers'    => $hdr,
+                        'json_path'  => $jp,
+                    ];
+                    $wsStore->updateConfig((string) $wsCurrent['id'], ['api_mappings' => $nextMaps]);
+                    if ($stats !== null) {
+                        $stats->logAudit((string) $user['id'], (string) $user['name'], 'save_api_mapping', 'service', (string) $sid, ['json_path' => $jp]);
+                    }
+                    header('Location: settings.php?tab=stats&section=api&year=' . $selectedYear . '&flash=' . urlencode('บันทึกการดึงค่าจาก API เรียบร้อยแล้ว'));
+                    exit;
+                }
+            }
+        } elseif ($action === 'delete_api_mapping') {
+            $section = 'api';
+            $sid = (int) ($_POST['service_id'] ?? 0);
+            if ($wsCurrent !== null && $sid > 0) {
+                $curMaps = is_array($wsCurrent['api_mappings'] ?? null) ? $wsCurrent['api_mappings'] : [];
+                $nextMaps = array_values(array_filter($curMaps, static fn (array $m): bool => (int) ($m['service_id'] ?? 0) !== $sid));
+                $wsStore->updateConfig((string) $wsCurrent['id'], ['api_mappings' => $nextMaps]);
+                header('Location: settings.php?tab=stats&section=api&year=' . $selectedYear . '&flash=' . urlencode('ลบการจับคู่ API แล้ว'));
+                exit;
+            }
+        } elseif ($action === 'sync_api_month') {
+            $section = 'api';
+            $syncMonth = isset($_POST['sync_month']) ? max(1, min(12, (int) $_POST['sync_month'])) : (int) date('n');
+            $curMaps = ($wsCurrent !== null && is_array($wsCurrent['api_mappings'] ?? null)) ? $wsCurrent['api_mappings'] : [];
+            if ($stats !== null && $curMaps) {
+                $cache = [];
+                $vals = [];
+                foreach ($curMaps as $am) {
+                    $u = (string) ($am['url'] ?? '');
+                    $mth = (string) ($am['method'] ?? 'GET');
+                    $hdr = (string) ($am['headers'] ?? '');
+                    $ck = $mth . '|' . $u . '|' . $hdr;
+                    if (!isset($cache[$ck])) {
+                        $cache[$ck] = WorkspaceStore::fetchJsonUrl($u, $mth, $hdr);
+                    }
+                    if (!empty($cache[$ck]['ok'])) {
+                        $rawVal = WorkspaceStore::extractJsonPath($cache[$ck]['data'], (string) ($am['json_path'] ?? ''));
+                        $numClean = str_replace(',', '', (string) $rawVal);
+                        if ($rawVal !== null && is_numeric($numClean) && (float) $numClean >= 0) {
+                            $vals[(int) $am['service_id']] = (string) $numClean;
+                        }
+                    }
+                }
+                $savedCnt = $vals ? $stats->saveMonthBatch($selectedYear, $syncMonth, $vals, (string) $user['name'], [], true, (string) $user['id']) : 0;
+                header('Location: settings.php?tab=stats&section=api&year=' . $selectedYear . '&flash=' . urlencode("ดึงค่าจาก API เข้าเดือน" . StatsService::MONTHS[$syncMonth] . " เรียบร้อยแล้ว ({$savedCnt} รายการ)"));
+                exit;
+            }
+            $error = 'ยังไม่มีรายการที่ตั้งค่า API ไว้';
         } elseif ($action === 'update_service') {
             $sid = (int) ($_POST['service_id'] ?? 0);
             $stats->updateService(
@@ -855,6 +937,9 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'table') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=table&amp;year=<?= $selectedYear ?>">
                 <?= DataStorm::icon('file', ['size' => 'sm']) ?> ตารางและสูตรคำนวณ
+              </a>
+              <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'api') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=api&amp;year=<?= $selectedYear ?>">
+                <?= DataStorm::icon('globe', ['size' => 'sm']) ?> ดึงค่าจาก API (JSON)
               </a>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'targets') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=targets&amp;year=<?= $selectedYear ?>">
                 <?= DataStorm::icon('check-circle', ['size' => 'sm']) ?> เป้าหมาย KPI รายปี
@@ -2448,6 +2533,173 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                     <?php endforeach; ?>
                   </div>
                 </section>
+                <?php elseif ($section === 'api' && $wsCurrent !== null): ?>
+                <?php $apiMaps = is_array($wsCurrent['api_mappings'] ?? null) ? $wsCurrent['api_mappings'] : []; ?>
+                <form method="post" class="ds-bento-card ds-bento-12" id="api-mapping-form">
+                  <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                  <input type="hidden" name="action" value="save_api_mapping">
+                  <input type="hidden" name="tab" value="stats">
+                  <input type="hidden" name="section" value="api">
+                  <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                  <div class="ds-bento-card__head ds-wrap" style="gap:0.75rem">
+                    <div>
+                      <h2 class="ds-bento-card__title">ตั้งค่าดึงค่าอัตโนมัติจาก JSON API</h2>
+                      <p class="ds-bento-card__sub" style="margin-top:0.2rem">ทดสอบเรียก API เพื่อดูโครงสร้าง JSON Response แล้วคลิกเลือก Field ที่ต้องการจับคู่กับรายการบริการ</p>
+                    </div>
+                    <div class="ds-row ds-gap-2">
+                      <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" id="btn-api-probe"><?= DataStorm::icon('refresh', ['size' => 'sm']) ?> ทดสอบเรียก API</button>
+                      <button type="submit" class="ds-btn ds-btn--primary ds-btn--sm"><?= DataStorm::icon('check', ['size' => 'sm']) ?> บันทึกการจับคู่</button>
+                    </div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0.75rem">
+                    <div class="ds-field">
+                      <label class="ds-label" for="api_service_id">รายการบริการปลายทาง</label>
+                      <select class="ds-input ds-input--surface" id="api_service_id" name="service_id" required>
+                        <option value="">-- เลือกรายการบริการ --</option>
+                        <?php foreach ($allServices as $svc): ?>
+                          <option value="<?= (int) $svc['id'] ?>"><?= DataStorm::esc((string) $svc['name']) ?> (<?= DataStorm::esc((string) $svc['unit']) ?>)</option>
+                        <?php endforeach; ?>
+                      </select>
+                    </div>
+                    <div class="ds-field">
+                      <label class="ds-label" for="api_url">URL ของ API (JSON)</label>
+                      <input class="ds-input ds-input--surface" id="api_url" name="api_url" placeholder="https://example.com/api/stats.json" required>
+                    </div>
+                    <div class="ds-field">
+                      <label class="ds-label" for="api_method">Method</label>
+                      <select class="ds-input ds-input--surface" id="api_method" name="api_method">
+                        <option value="GET">GET</option>
+                        <option value="POST">POST</option>
+                      </select>
+                    </div>
+                    <div class="ds-field">
+                      <label class="ds-label" for="api_json_path">JSON Path ที่เลือก</label>
+                      <input class="ds-input ds-input--surface" id="api_json_path" name="json_path" placeholder="เช่น data.total หรือคลิกเลือกด้านล่าง" style="font-family:var(--ds-font-mono)" required>
+                    </div>
+                  </div>
+                  <div class="ds-field" style="margin-top:0.65rem">
+                    <label class="ds-label" for="api_headers">HTTP Headers เสริม (ไม่บังคับ · 1 บรรทัดต่อ 1 header เช่น Authorization: Bearer ...)</label>
+                    <textarea class="ds-input ds-input--surface" id="api_headers" name="api_headers" rows="2" placeholder="Authorization: Bearer your-token" style="font-family:var(--ds-font-mono);font-size:var(--ds-text-xs);height:auto;padding:0.5rem 0.75rem"></textarea>
+                  </div>
+                  <div id="api-probe-box" style="margin-top:0.85rem" hidden>
+                    <div class="ds-text-xs ds-text-muted" id="api-probe-status" style="margin-bottom:0.45rem"></div>
+                    <div id="api-probe-results" style="max-height:240px;overflow-y:auto;border:1px solid var(--ds-border);border-radius:var(--ds-radius-md)"></div>
+                  </div>
+                </form>
+
+                <section class="ds-bento-card ds-bento-12">
+                  <div class="ds-bento-card__head ds-wrap" style="gap:0.75rem">
+                    <div>
+                      <h2 class="ds-bento-card__title">รายการที่จับคู่กับ API แล้ว (<?= count($apiMaps) ?> รายการ)</h2>
+                      <p class="ds-bento-card__sub" style="margin-top:0.2rem">กดปุ่มดึงค่าทันทีเพื่อนำตัวเลขจาก API มาเติมในเดือนที่เลือก หรือกดปุ่มในหน้าบันทึกสถิติรายเดือน</p>
+                    </div>
+                    <?php if ($apiMaps): ?>
+                      <form method="post" class="ds-row ds-gap-2" style="margin:0">
+                        <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                        <input type="hidden" name="action" value="sync_api_month">
+                        <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                        <select class="ds-input ds-input--surface" name="sync_month" style="height:2.1rem;font-size:var(--ds-text-xs)">
+                          <?php foreach (StatsService::MONTHS as $mNum => $mName): ?>
+                            <option value="<?= $mNum ?>" <?= $mNum === (int) date('n') ? 'selected' : '' ?>>เดือน<?= $mName ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="ds-btn ds-btn--primary ds-btn--sm"><?= DataStorm::icon('download', ['size' => 'sm']) ?> ดึงค่าจาก API ทันที</button>
+                      </form>
+                    <?php endif; ?>
+                  </div>
+                  <?php if (!$apiMaps): ?>
+                    <p class="ds-text-sm ds-text-muted" style="margin:0">ยังไม่มีรายการที่ผูกกับ API</p>
+                  <?php else: ?>
+                    <?php $svcNameById = []; foreach ($allServices as $sv) { $svcNameById[(int) $sv['id']] = (string) $sv['name'] . ' (' . $sv['unit'] . ')'; } ?>
+                    <div class="ds-table-wrap">
+                      <table class="ds-table ds-table--compact">
+                        <thead><tr><th>บริการ</th><th>Method &amp; URL</th><th>JSON Path</th><th></th></tr></thead>
+                        <tbody>
+                          <?php foreach ($apiMaps as $am): ?>
+                            <tr>
+                              <td><strong><?= DataStorm::esc($svcNameById[(int) $am['service_id']] ?? ('#' . $am['service_id'])) ?></strong></td>
+                              <td class="ds-text-xs" style="font-family:var(--ds-font-mono);max-width:22rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><?= DataStorm::esc((string) ($am['method'] ?? 'GET') . ' ' . $am['url']) ?></td>
+                              <td class="ds-text-xs" style="font-family:var(--ds-font-mono)"><?= DataStorm::esc((string) $am['json_path']) ?></td>
+                              <td style="text-align:right">
+                                <form method="post" style="margin:0">
+                                  <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                                  <input type="hidden" name="action" value="delete_api_mapping">
+                                  <input type="hidden" name="service_id" value="<?= (int) $am['service_id'] ?>">
+                                  <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                                  <button type="submit" class="ds-btn ds-btn--ghost-danger ds-btn--sm"><?= DataStorm::icon('trash', ['size' => 'sm']) ?></button>
+                                </form>
+                              </td>
+                            </tr>
+                          <?php endforeach; ?>
+                        </tbody>
+                      </table>
+                    </div>
+                  <?php endif; ?>
+                </section>
+                <script>
+                  (function () {
+                    var btn = document.getElementById('btn-api-probe');
+                    var box = document.getElementById('api-probe-box');
+                    var statusEl = document.getElementById('api-probe-status');
+                    var resEl = document.getElementById('api-probe-results');
+                    var pathInp = document.getElementById('api_json_path');
+                    if (!btn || !box || !resEl) return;
+
+                    btn.addEventListener('click', function () {
+                      var urlVal = (document.getElementById('api_url') || {}).value || '';
+                      var mthVal = (document.getElementById('api_method') || {}).value || 'GET';
+                      var hdrVal = (document.getElementById('api_headers') || {}).value || '';
+                      var csrfVal = (document.querySelector('#api-mapping-form input[name="csrf"]') || {}).value || '';
+                      if (!urlVal.trim()) { alert('กรุณากรอก URL ของ API ก่อน'); return; }
+                      box.hidden = false;
+                      statusEl.textContent = 'กำลังเชื่อมต่อ API...';
+                      resEl.innerHTML = '';
+
+                      var fd = new FormData();
+                      fd.append('csrf', csrfVal);
+                      fd.append('action', 'api_probe');
+                      fd.append('api_url', urlVal.trim());
+                      fd.append('api_method', mthVal);
+                      fd.append('api_headers', hdrVal);
+
+                      fetch('settings.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                          if (!data || !data.ok) {
+                            statusEl.textContent = 'เกิดข้อผิดพลาด: ' + (data && data.error ? data.error : 'ไม่สามารถอ่าน JSON ได้');
+                            return;
+                          }
+                          var paths = data.paths || [];
+                          statusEl.textContent = 'พบข้อมูล JSON ' + paths.length + ' รายการ — คลิกที่แถวเพื่อเลือก JSON Path';
+                          if (!paths.length) {
+                            resEl.innerHTML = '<div class="ds-text-xs ds-text-muted" style="padding:0.75rem">ไม่พบ field ใน JSON</div>';
+                            return;
+                          }
+                          var html = '<table class="ds-table ds-table--compact"><thead><tr><th>JSON Path</th><th>ค่าตัวอย่าง</th><th></th></tr></thead><tbody>';
+                          paths.forEach(function (p) {
+                            var safeP = String(p.path || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+                            var safeV = String(p.value === null ? 'null' : p.value).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+                            html += '<tr><td class="ds-text-xs" style="font-family:var(--ds-font-mono)">' + safeP + '</td>'
+                              + '<td class="ds-text-xs">' + safeV + (p.numeric ? ' <span class="ds-owner-pill">ตัวเลข</span>' : '') + '</td>'
+                              + '<td style="text-align:right"><button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" data-pick-path="' + safeP + '">เลือก</button></td></tr>';
+                          });
+                          html += '</tbody></table>';
+                          resEl.innerHTML = html;
+                        })
+                        .catch(function () {
+                          statusEl.textContent = 'ไม่สามารถเชื่อมต่อ API ได้';
+                        });
+                    });
+
+                    resEl.addEventListener('click', function (e) {
+                      var pick = e.target.closest('[data-pick-path]');
+                      if (pick && pathInp) {
+                        pathInp.value = pick.getAttribute('data-pick-path') || '';
+                        pathInp.focus();
+                      }
+                    });
+                  })();
+                </script>
                 <?php endif; ?>
               </div>
             <?php elseif ($tab === 'users' && $isAdmin): ?>

@@ -151,6 +151,24 @@ eq('first group has is_group=true with 2 items', $simGroups[0]['is_group'] && co
 eq('first group units track คน and ครั้ง', implode('/', $simGroups[0]['units']), 'คน/ครั้ง');
 eq('unrelated service stays ungrouped', $simGroups[1]['is_group'], false);
 
+// 4d. JSON API path extraction & flattening
+$sampleJson = [
+    'status' => 'ok',
+    'data'   => [
+        'vdo'   => 1250,
+        'items' => [
+            ['name' => 'Karaoke', 'total' => 890],
+        ],
+    ],
+];
+eq('extractJsonPath reads nested key', WorkspaceStore::extractJsonPath($sampleJson, 'data.vdo'), 1250);
+eq('extractJsonPath reads array index', WorkspaceStore::extractJsonPath($sampleJson, 'data.items.0.total'), 890);
+eq('extractJsonPath returns null for missing key', WorkspaceStore::extractJsonPath($sampleJson, 'data.missing'), null);
+$flatPaths = WorkspaceStore::flattenJsonPaths($sampleJson);
+ok('flattenJsonPaths returns selectable leaves', count($flatPaths) >= 4);
+$badScheme = WorkspaceStore::fetchJsonUrl('file:///etc/passwd');
+eq('fetchJsonUrl rejects non-http scheme', $badScheme['ok'], false);
+
 // 5. Security: importSourceFileForYear rejects .php upload (RCE prevention)
 $evilTmp = $tmpDir . '/evil.tmp';
 file_put_contents($evilTmp, '<?php echo "pwned"; ?>');

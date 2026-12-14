@@ -78,6 +78,32 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
                 header('Location: monthly.php?' . $qs);
                 exit;
             }
+            if ($action === 'sync_api_month') {
+                $curMaps = (isset($wsCurrent['api_mappings']) && is_array($wsCurrent['api_mappings'])) ? $wsCurrent['api_mappings'] : [];
+                $cache = [];
+                $vals = [];
+                foreach ($curMaps as $am) {
+                    $u = (string) (isset($am['url']) ? $am['url'] : '');
+                    $mth = (string) (isset($am['method']) ? $am['method'] : 'GET');
+                    $hdr = (string) (isset($am['headers']) ? $am['headers'] : '');
+                    $ck = $mth . '|' . $u . '|' . $hdr;
+                    if (!isset($cache[$ck])) {
+                        $cache[$ck] = WorkspaceStore::fetchJsonUrl($u, $mth, $hdr);
+                    }
+                    if (!empty($cache[$ck]['ok'])) {
+                        $rawVal = WorkspaceStore::extractJsonPath($cache[$ck]['data'], (string) (isset($am['json_path']) ? $am['json_path'] : ''));
+                        $numClean = str_replace(',', '', (string) $rawVal);
+                        if ($rawVal !== null && is_numeric($numClean) && (float) $numClean >= 0) {
+                            $vals[(int) $am['service_id']] = (string) $numClean;
+                        }
+                    }
+                }
+                $saved = $vals ? $stats->saveMonthBatch($yearBe, $month, $vals, (string) $user['name'], $allowedServiceIds, $isAdmin, (string) $user['id']) : 0;
+                $msg = 'ดึงค่าจาก API เข้าเดือน' . StatsService::MONTHS[$month] . ' เรียบร้อยแล้ว (' . $saved . ' รายการ)';
+                $qs = http_build_query(['view' => $viewMode, 'year' => $yearBe, 'month' => $month, 'owner' => $ownerFilter, 'flash' => $msg]);
+                header('Location: monthly.php?' . $qs);
+                exit;
+            }
             if ($action === 'save_grid') {
                 $grid = is_array((isset($_POST['grid']) ? $_POST['grid'] : null)) ? $_POST['grid'] : [];
                 $saved = $stats->saveYearMatrixBatch($yearBe, $grid, (string) $user['name'], $allowedServiceIds, $isAdmin, (string) $user['id']);
@@ -683,6 +709,11 @@ function fmtDisp($n) {
                   <button type="button" class="ds-tab" data-layout="card">Card</button>
                   <button type="button" class="ds-tab" data-layout="quiz">Quiz</button>
                 </div>
+                <?php if (!empty($wsCurrent['api_mappings']) && !$isCurMonthLocked): ?>
+                  <button type="submit" form="sync-api-month-form" class="ds-btn ds-btn--secondary ds-btn--sm" style="height:2.2rem">
+                    <?= DataStorm::icon('download', ['size' => 'sm']) ?> ดึงค่าจาก API
+                  </button>
+                <?php endif; ?>
               </div>
             <?php endif; ?>
           </div>
@@ -715,6 +746,12 @@ function fmtDisp($n) {
 
         <?php if ($viewMode === 'todo'): ?>
           <!-- ===================== LIST TO-DO MODE ===================== -->
+          <?php if (!empty($wsCurrent['api_mappings']) && !$isCurMonthLocked): ?>
+            <form method="post" id="sync-api-month-form" style="display:none">
+              <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+              <input type="hidden" name="action" value="sync_api_month">
+            </form>
+          <?php endif; ?>
           <form method="post" class="ds-stack" style="gap:1rem" id="todo-form">
             <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
             <input type="hidden" name="action" value="save_month">

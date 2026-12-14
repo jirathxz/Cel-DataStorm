@@ -183,6 +183,31 @@ final class WorkspaceStore
                     $d = (int) $patch['deadline_day'];
                     $w['deadline_day'] = ($d >= 1 && $d <= 31) ? $d : 0;
                 }
+                if (array_key_exists('api_mappings', $patch) && is_array($patch['api_mappings'])) {
+                    $cleanMaps = [];
+                    foreach ($patch['api_mappings'] as $am) {
+                        if (!is_array($am)) {
+                            continue;
+                        }
+                        $sid = (int) (isset($am['service_id']) ? $am['service_id'] : 0);
+                        $url = trim((string) (isset($am['url']) ? $am['url'] : ''));
+                        $jp  = trim((string) (isset($am['json_path']) ? $am['json_path'] : ''));
+                        $mth = strtoupper(trim((string) (isset($am['method']) ? $am['method'] : 'GET')));
+                        if (!in_array($mth, ['GET', 'POST'], true)) {
+                            $mth = 'GET';
+                        }
+                        if ($sid > 0 && $url !== '' && $jp !== '' && preg_match('#^https?://#i', $url)) {
+                            $cleanMaps[$sid] = [
+                                'service_id' => $sid,
+                                'url'        => $url,
+                                'method'     => $mth,
+                                'headers'    => trim((string) (isset($am['headers']) ? $am['headers'] : '')),
+                                'json_path'  => $jp,
+                            ];
+                        }
+                    }
+                    $w['api_mappings'] = array_values($cleanMaps);
+                }
                 if (isset($patch['chart_type']) && array_key_exists((string) $patch['chart_type'], self::CHART_TYPES)) {
                     $w['chart_type'] = (string) $patch['chart_type'];
                 }
@@ -1161,6 +1186,96 @@ final class WorkspaceStore
             ];
         }
         return $groups;
+    }
+
+    /* ==================================================================
+     * JSON API Auto-Fetch & Path Picker Helpers
+     * ================================================================*/
+
+    public static function fetchJsonUrl($url, $method = 'GET', $headersRaw = '', $body = null) {
+        $url = trim((string) $url);
+        if (!preg_match('#^https?://#i', $url)) {
+            return ['ok' => false, 'data' => null, 'raw' => '', 'error' => 'URL ต้องขึ้นต้นด้วย http:// หรือ https://'];
+        }
+        $method = strtoupper(trim((string) $method)) === 'POST' ? 'POST' : 'GET';
+        $hdrList = ['Accept: application/json', 'User-Agent: DATASTORM/1.0'];
+        if (trim((string) $headersRaw) !== '') {
+            foreach (preg_split('/\r\n|\r|\n/', (string) $headersRaw) as $line) {
+                $line = trim($line);
+                if ($line !== '' && strpos($line, ':') !== false && !preg_match('/[\r\n]/', $line)) {
+                    $hdrList[] = $line;
+                }
+            }
+        }
+        if ($method === 'POST' && $body !== null && $body !== '') {
+            $hdrList[] = 'Content-Type: application/json';
+        }
+
+        $ctx = stream_context_create([
+            'http' => [
+                'method'        => $method,
+                'header'        => implode("\r\n", $hdrList),
+                'content'       => ($method === 'POST' && $body !== null) ? $body : '',
+                'timeout'       => 10,
+                'ignore_errors' => true,
+            ],
+        ]);
+        $raw = @file_get_contents($url, false, $ctx);
+        if ($raw === false) {
+            return ['ok' => false, 'data' => null, 'raw' => '', 'error' => 'ไม่สามารถเชื่อมต่อ API ปลายทางได้'];
+        }
+        $decoded = json_decode($raw, true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return ['ok' => false, 'data' => null, 'raw' => $raw, 'error' => 'ผลลัพธ์ไม่ใช่ JSON ที่ถูกต้อง'];
+        }
+        return ['ok' => true, 'data' => $decoded, 'raw' => $raw, 'error' => ''];
+    }
+
+    public static function extractJsonPath($data, $path) {
+        $path = trim((string) $path);
+        if ($path === '') {
+            return null;
+        }
+        $cur = $data;
+        foreach (explode('.', $path) as $seg) {
+            if (!is_array($cur)) {
+                return null;
+            }
+            if (array_key_exists($seg, $cur)) {
+                $cur = $cur[$seg];
+            } elseif (ctype_digit($seg) && array_key_exists((int) $seg, $cur)) {
+                $cur = $cur[(int) $seg];
+            } else {
+                return null;
+            }
+        }
+        return is_scalar($cur) ? $cur : null;
+    }
+
+    public static function flattenJsonPaths($data, $prefix = '', $limit = 120) {
+        $out = [];
+        if (!is_array($data)) {
+            return $out;
+        }
+        foreach ($data as $k => $v) {
+            if (count($out) >= $limit) {
+                break;
+            }
+            $p = $prefix === '' ? (string) $k : ($prefix . '.' . $k);
+            if (is_array($v)) {
+                foreach (self::flattenJsonPaths($v, $p, $limit - count($out)) as $sub) {
+                    $out[] = $sub;
+                }
+            } elseif (is_scalar($v) || $v === null) {
+                $isNum = is_numeric(str_replace(',', '', (string) $v));
+                $out[] = [
+                    'path'    => $p,
+                    'value'   => $v,
+                    'numeric' => $isNum,
+                ];
+            }
+        }
+        return $out;
     }
 
     /* ==================================================================
