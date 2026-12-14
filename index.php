@@ -18,6 +18,7 @@ $auth = new Auth();
 $wsStore = new WorkspaceStore();
 
 $error = null;
+$flash = (string) ($_GET['flash'] ?? '');
 $next = Auth::safeRedirect($_POST['next'] ?? $_GET['next'] ?? null, 'index.php');
 $mode = (string) ($_GET['auth'] ?? '');
 if (!in_array($mode, ['', 'login', 'register'], true)) {
@@ -77,6 +78,84 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     } elseif ($action === 'logout') {
         $auth->logout();
         header('Location: index.php');
+        exit;
+    } elseif ($action === 'notif_read') {
+        if ($user !== null) {
+            WorkspaceStore::markNotificationRead((string) ($_POST['notif_id'] ?? ''), $user);
+        }
+        header('Location: ' . $next);
+        exit;
+    } elseif ($action === 'notif_read_all') {
+        if ($user !== null) {
+            WorkspaceStore::markAllNotificationsRead($user);
+        }
+        header('Location: ' . $next);
+        exit;
+    } elseif ($action === 'send_due_notifications') {
+        if ($user === null) {
+            header('Location: index.php?auth=login');
+            exit;
+        }
+        $wsCur = $wsStore->current();
+        $yBe   = isset($_POST['year']) ? max(2560, min(2600, (int) $_POST['year'])) : StatsService::currentYearBE();
+        $fMon  = isset($_POST['month']) ? max(1, min(12, (int) $_POST['month'])) : (int) date('n');
+        $st    = new StatsService(null, ['workspace' => $wsCur['id']]);
+        $sum   = WorkspaceStore::applyDashboardFormulas($wsCur, $st->getDashboardSummary($yBe, $fMon), $fMon);
+        $oMap  = $wsCur['owner_map'] ?? [];
+        $allUsers = $auth->listUsers();
+        $usersByName = [];
+        foreach ($allUsers as $uRow) {
+            $usersByName[mb_strtolower(trim((string) ($uRow['name'] ?? '')))] = (string) ($uRow['id'] ?? '');
+        }
+
+        $deadlineD = (int) ($wsCur['deadline_day'] ?? 0);
+        $ceY = $yBe - 543;
+        $dMon = $fMon === 12 ? 1 : $fMon + 1;
+        $dYr  = $fMon === 12 ? $ceY + 1 : $ceY;
+        $dueText = $deadlineD > 0
+            ? ("กำหนดส่งวันที่ {$deadlineD} " . StatsService::MONTHS[$dMon] . ' ' . ($dYr + 543))
+            : 'แจ้งเตือนบันทึกข้อมูลประจำเดือน';
+
+        $ownersList = [];
+        foreach (($sum['rows'] ?? []) as $r) {
+            if (!empty($r['is_formula'])) {
+                continue;
+            }
+            $ow = trim((string) ($r['service']['owner_name'] ?? '')) ?: 'ไม่ระบุ';
+            if (!isset($ownersList[$ow])) {
+                $ownersList[$ow] = ['total' => 0, 'done' => 0];
+            }
+            $ownersList[$ow]['total']++;
+            if (($r['months'][$fMon] ?? null) !== null) {
+                $ownersList[$ow]['done']++;
+            }
+        }
+        $toSend = [];
+        foreach ($ownersList as $owName => $owInfo) {
+            $rem = (int) ($owInfo['total'] ?? 0) - (int) ($owInfo['done'] ?? 0);
+            if ($rem <= 0) {
+                continue;
+            }
+            $mappedUid = trim((string) ($oMap[$owName] ?? ''));
+            if ($mappedUid === '') {
+                $mappedUid = $usersByName[mb_strtolower(trim((string) $owName))] ?? '';
+            }
+            $toSend[] = [
+                'user_id'        => $mappedUid,
+                'target_name'    => (string) $owName,
+                'workspace_id'   => (string) $wsCur['id'],
+                'workspace_name' => (string) $wsCur['name'],
+                'title'          => 'แจ้งเตือนบันทึกสถิติเดือน' . StatsService::MONTHS[$fMon] . ' ' . $yBe,
+                'body'           => (string) $wsCur['name'] . " · {$owName} ค้างส่ง {$rem}/{$owInfo['total']} รายการ ({$dueText})",
+                'link'           => 'php/monthly.php?view=todo&year=' . $yBe . '&month=' . $fMon,
+                'sender_name'    => (string) ($user['name'] ?? 'ระบบ'),
+            ];
+        }
+        $sentCount = WorkspaceStore::addNotifications($toSend);
+        $msg = $sentCount > 0
+            ? "ส่งแจ้งเตือนเข้ากล่องข้อความผู้ค้างส่ง {$sentCount} คนเรียบร้อยแล้ว"
+            : 'ไม่พบผู้รับผิดชอบที่ค้างส่งในเดือนนี้';
+        header('Location: index.php?year=' . $yBe . '&month=' . $fMon . '&flash=' . urlencode($msg));
         exit;
     } elseif ($action === 'login') {
         $mode = 'login';
@@ -455,6 +534,10 @@ function fmtNum(float|int|null $n): string
             </div>
           </div>
 
+          <?php if ($flash !== ''): ?>
+            <?= DataStorm::alert(DataStorm::esc($flash), ['variant' => 'success', 'icon' => DataStorm::icon('check-circle')]) ?>
+          <?php endif; ?>
+
           <?php
             $deadlineDay = (int) ($wsCurrent['deadline_day'] ?? 0);
             $pendingOwners = [];
@@ -470,17 +553,6 @@ function fmtNum(float|int|null $n): string
                 $dueYear  = $focusMonth === 12 ? $ceYear + 1 : $ceYear;
                 $dueTs    = mktime(23, 59, 59, $dueMonth, $deadlineDay, $dueYear);
                 $daysLeft = (int) floor(($dueTs - time()) / 86400);
-                $lineMsgLines = [
-                    "📊 แจ้งเตือนบันทึกสถิติ " . (string) $wsCurrent['name'],
-                    "ประจำเดือน" . StatsService::MONTHS[$focusMonth] . " พ.ศ. " . $yearBe,
-                    "กำหนดส่ง: วันที่ {$deadlineDay} " . StatsService::MONTHS[$dueMonth] . " " . ($dueYear + 543) . ($daysLeft < 0 ? " (เลยกำหนดแล้ว " . abs($daysLeft) . " วัน)" : " (เหลืออีก {$daysLeft} วัน)"),
-                    "",
-                    "ผู้รับผิดชอบที่ยังกรอกไม่ครบ:",
-                ];
-                foreach ($pendingOwners as $po) {
-                    $lineMsgLines[] = "• {$po['name']}: ค้าง {$po['rem']}/{$po['total']} รายการ";
-                }
-                $lineMsg = implode("\n", $lineMsgLines);
           ?>
             <div class="ds-card ds-flex ds-items-center ds-justify-between ds-gap-3 ds-wrap" style="padding:0.85rem 1.15rem">
               <div class="ds-stack" style="gap:0.2rem">
@@ -492,47 +564,16 @@ function fmtNum(float|int|null $n): string
                   ค้างส่ง <?= count($pendingOwners) ?> คน: <?= DataStorm::esc(implode(', ', array_map(static fn ($p) => $p['name'] . ' (' . $p['rem'] . ')', array_slice($pendingOwners, 0, 5)))) ?><?= count($pendingOwners) > 5 ? ' ...' : '' ?>
                 </div>
               </div>
-              <button type="button" class="ds-btn ds-btn--secondary ds-btn--sm" id="copy-line-reminder" data-msg="<?= DataStorm::esc($lineMsg) ?>">
-                <?= DataStorm::icon('copy', ['size' => 'sm']) ?> คัดลอกแจ้งเตือนลง LINE
-              </button>
+              <form method="post" action="index.php" style="margin:0">
+                <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                <input type="hidden" name="action" value="send_due_notifications">
+                <input type="hidden" name="year" value="<?= $yearBe ?>">
+                <input type="hidden" name="month" value="<?= $focusMonth ?>">
+                <button type="submit" class="ds-btn ds-btn--secondary ds-btn--sm">
+                  <?= DataStorm::icon('mail', ['size' => 'sm']) ?> ส่งแจ้งเตือนเข้ากล่องข้อความ
+                </button>
+              </form>
             </div>
-            <script>
-              (function () {
-                var btn = document.getElementById('copy-line-reminder');
-                if (!btn) return;
-                btn.addEventListener('click', function () {
-                  var msg = btn.getAttribute('data-msg') || '';
-                  var done = function () {
-                    var orig = btn.innerHTML;
-                    btn.textContent = 'คัดลอกข้อความลง LINE แล้ว';
-                    setTimeout(function () { btn.innerHTML = orig; }, 2000);
-                  };
-                  if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(msg).then(done).catch(function () {
-                      var ta = document.createElement('textarea');
-                      ta.value = msg;
-                      ta.style.position = 'fixed';
-                      ta.style.opacity = '0';
-                      document.body.appendChild(ta);
-                      ta.select();
-                      try { document.execCommand('copy'); } catch (e) {}
-                      document.body.removeChild(ta);
-                      done();
-                    });
-                  } else {
-                    var ta = document.createElement('textarea');
-                    ta.value = msg;
-                    ta.style.position = 'fixed';
-                    ta.style.opacity = '0';
-                    document.body.appendChild(ta);
-                    ta.select();
-                    try { document.execCommand('copy'); } catch (e) {}
-                    document.body.removeChild(ta);
-                    done();
-                  }
-                });
-              })();
-            </script>
           <?php endif; ?>
 
           <!-- ===================== BENTO GRID DASHBOARD ===================== -->

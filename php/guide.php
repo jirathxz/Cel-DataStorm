@@ -272,7 +272,7 @@ $csrf      = Auth::csrf();
             <a class="ds-guide-toc__link" href="#g-formulas"><span class="ds-guide-toc__step">04</span><span class="ds-guide-toc__text">สูตรคำนวณแบบ Excel</span></a>
             <a class="ds-guide-toc__link" href="#g-export"><span class="ds-guide-toc__step">05</span><span class="ds-guide-toc__text">ส่งออกรายงาน &amp; สร้าง iFrame</span></a>
             <a class="ds-guide-toc__link" href="#g-settings"><span class="ds-guide-toc__step">06</span><span class="ds-guide-toc__text">ตั้งค่า สิทธิ์ผู้ใช้ &amp; ล็อกเดือน</span></a>
-            <a class="ds-guide-toc__link" href="#g-deadline"><span class="ds-guide-toc__step">07</span><span class="ds-guide-toc__text">วันปิดรับ &amp; แจ้งเตือน LINE</span></a>
+            <a class="ds-guide-toc__link" href="#g-deadline"><span class="ds-guide-toc__step">07</span><span class="ds-guide-toc__text">วันปิดรับ &amp; กล่องแจ้งเตือน</span></a>
           </nav>
 
           <div class="ds-stack" style="gap:1rem;min-width:0">
@@ -486,16 +486,16 @@ $csrf      = Auth::csrf();
               </figure>
             </section>
 
-            <!-- 7. Deadline & LINE -->
+            <!-- 7. Deadline & In-App Notification Inbox -->
             <section class="ds-bento-card ds-guide-sec" id="g-deadline">
               <div class="ds-bento-card__head">
-                <h2 class="ds-bento-card__title">7. วันปิดรับข้อมูล และคัดลอกแจ้งเตือนลง LINE</h2>
+                <h2 class="ds-bento-card__title">7. วันปิดรับข้อมูล และแจ้งเตือนผ่านกล่องข้อความในเว็บ</h2>
                 <span class="ds-owner-pill">ติดตามงาน</span>
               </div>
               <ol class="ds-guide-steps">
-                <li>เข้าไปที่ <strong>การตั้งค่า → สถิติ → จัดการรายการ &amp; ล็อกเดือน</strong> แล้วกำหนด <strong>วันปิดรับข้อมูลของเดือนถัดไป</strong> (เช่น วันที่ <span class="ds-guide-code">5</span>)</li>
+                <li>เข้าไปที่ <strong>การตั้งค่า → สถิติ → จัดการรายการ &amp; ล็อกเดือน</strong> แล้วกำหนด <strong>วันปิดรับข้อมูลของเดือนถัดไป</strong> (เช่น วันที่ <span class="ds-guide-code">5</span>) และผูกชื่อผู้รับผิดชอบกับบัญชีผู้ใช้ (@user) ในหน้า <strong>ผู้รับผิดชอบและแถว</strong></li>
                 <li>เมื่อยังมีรายการค้างกรอก หน้าภาพรวม (Dashboard) จะแสดงแถบแจ้งเตือนจำนวนวันที่เหลือ (หรือเลยกำหนด) พร้อมรายชื่อผู้รับผิดชอบที่ยังกรอกไม่ครบ</li>
-                <li>กดปุ่ม <strong>คัดลอกแจ้งเตือนลง LINE</strong> เพื่อคัดลอกข้อความสรุปภาษาไทยที่จัดรูปแบบแล้วไปวางส่งในกลุ่ม LINE ของทีมได้ทันทีในคลิกเดียว</li>
+                <li>กดปุ่ม <strong>ส่งแจ้งเตือนเข้ากล่องข้อความ</strong> เพื่อส่งข้อความเตือนไปยัง <strong>กล่องข้อความแจ้งเตือน (ไอคอนกระดิ่งบน Header)</strong> ของผู้รับผิดชอบแต่ละคนในเว็บ พร้อมลิงก์กดเข้าไปบันทึกข้อมูลได้ทันที</li>
               </ol>
             </section>
           </div>

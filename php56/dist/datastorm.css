@@ -2248,6 +2248,98 @@ hr {
   .ds-switch { --ds-switch-h: 1.75rem; }
   .ds-check { min-height: 44px; }
 }
+
+/* ---- In-App Notification Inbox ---- */
+.ds-notif-trigger { position: relative; }
+.ds-notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--ds-destructive, #dc2626);
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1rem;
+  text-align: center;
+  pointer-events: none;
+}
+.ds-notif-menu {
+  width: min(360px, calc(100vw - 1.5rem));
+  padding: 0;
+  overflow: hidden;
+}
+.ds-notif-menu__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--ds-border);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+.ds-notif-readall,
+.ds-notif-item__mark {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted-foreground);
+  cursor: pointer;
+}
+.ds-notif-readall:hover,
+.ds-notif-item__mark:hover {
+  color: var(--ds-foreground);
+}
+.ds-notif-list {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.ds-notif-empty {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted-foreground);
+}
+.ds-notif-item {
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--ds-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.ds-notif-item:last-child { border-bottom: 0; }
+.ds-notif-item--unread {
+  background: var(--ds-surface-2, rgba(0, 0, 0, 0.03));
+  border-left: 3px solid var(--ds-foreground);
+}
+.ds-notif-item__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.ds-notif-item__title { font-size: var(--ds-text-xs); line-height: 1.35; }
+.ds-notif-item__time { font-size: 0.7rem; color: var(--ds-muted-foreground); white-space: nowrap; }
+.ds-notif-item__body { font-size: var(--ds-text-xs); color: var(--ds-muted-foreground); line-height: 1.45; }
+.ds-notif-item__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+.ds-notif-item__meta { font-size: 0.7rem; color: var(--ds-muted-foreground); }
+.ds-notif-item__link {
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: var(--ds-foreground);
+  text-decoration: none;
+}
 /* ==========================================================================
    LIB-DataStorm · charts & data-viz
    Flat (no shadows) — SVG charts for analysis and dashboards/presentations.

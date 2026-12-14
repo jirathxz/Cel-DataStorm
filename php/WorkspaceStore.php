@@ -862,6 +862,7 @@ final class WorkspaceStore
 
         $right = '<div class="ds-row ds-gap-2">';
         if ($user !== null) {
+            $right .= self::renderNotificationInbox($user, $csrf, $homeHref, $phpPrefix);
             $uName  = (string) ($user['name'] ?? '');
             $uEmail = (string) ($user['email'] ?? '');
             $menuItems = '<div class="ds-account-menu__head">'
@@ -1024,5 +1025,229 @@ final class WorkspaceStore
         $tmp = $this->file . '.tmp.' . bin2hex(random_bytes(4));
         file_put_contents($tmp, json_encode($list, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
         rename($tmp, $this->file);
+    }
+
+    /* ==================================================================
+     * In-App Notification Inbox (replaces external LINE reminders)
+     * ================================================================*/
+
+    private static function notificationsFile(): string
+    {
+        return __DIR__ . '/storage/notifications.json';
+    }
+
+    private static function loadNotifications(): array
+    {
+        $f = self::notificationsFile();
+        if (!is_file($f)) {
+            return [];
+        }
+        $raw = @file_get_contents($f);
+        $data = ($raw !== false && $raw !== '') ? json_decode($raw, true) : [];
+        return is_array($data) ? $data : [];
+    }
+
+    private static function saveNotifications(array $list): void
+    {
+        $f = self::notificationsFile();
+        $dir = dirname($f);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        if (count($list) > 300) {
+            $list = array_slice($list, 0, 300);
+        }
+        $tmp = $f . '.tmp.' . bin2hex(random_bytes(4));
+        file_put_contents($tmp, json_encode(array_values($list), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        rename($tmp, $f);
+    }
+
+    /**
+     * Append one or more notification items to the inbox store.
+     * Each item: ['user_id' => string, 'target_name' => string, 'workspace_id' => string,
+     *             'workspace_name' => string, 'title' => string, 'body' => string,
+     *             'link' => string, 'sender_name' => string]
+     */
+    public static function addNotifications(array $items): int
+    {
+        if (!$items) {
+            return 0;
+        }
+        $all = self::loadNotifications();
+        $now = date('Y-m-d H:i:s');
+        $added = 0;
+        foreach ($items as $item) {
+            $uid = trim((string) ($item['user_id'] ?? ''));
+            $tname = trim((string) ($item['target_name'] ?? ''));
+            if ($uid === '' && $tname === '') {
+                continue;
+            }
+            array_unshift($all, [
+                'id'             => 'ntf-' . bin2hex(random_bytes(6)),
+                'user_id'        => $uid,
+                'target_name'    => $tname,
+                'workspace_id'   => (string) ($item['workspace_id'] ?? ''),
+                'workspace_name' => (string) ($item['workspace_name'] ?? ''),
+                'title'          => (string) ($item['title'] ?? 'แจ้งเตือน'),
+                'body'           => (string) ($item['body'] ?? ''),
+                'link'           => (string) ($item['link'] ?? ''),
+                'sender_name'    => (string) ($item['sender_name'] ?? 'ระบบ'),
+                'created_at'     => $now,
+                'read_at'        => null,
+            ]);
+            $added++;
+        }
+        if ($added > 0) {
+            self::saveNotifications($all);
+        }
+        return $added;
+    }
+
+    private static function notificationBelongsToUser(array $n, array $user): bool
+    {
+        $uid = (string) ($user['id'] ?? '');
+        $uname = mb_strtolower(trim((string) ($user['name'] ?? '')));
+        $nUid = (string) ($n['user_id'] ?? '');
+        $nName = mb_strtolower(trim((string) ($n['target_name'] ?? '')));
+        if ($uid !== '' && $nUid !== '') {
+            return $uid === $nUid;
+        }
+        return $uname !== '' && $nName !== '' && $uname === $nName;
+    }
+
+    public static function getNotificationsForUser(array $user, int $limit = 20): array
+    {
+        $all = self::loadNotifications();
+        $mine = [];
+        $unread = 0;
+        foreach ($all as $n) {
+            if (!is_array($n) || !self::notificationBelongsToUser($n, $user)) {
+                continue;
+            }
+            if (empty($n['read_at'])) {
+                $unread++;
+            }
+            if (count($mine) < $limit) {
+                $mine[] = $n;
+            }
+        }
+        return ['items' => $mine, 'unread' => $unread];
+    }
+
+    public static function markNotificationRead(string $notifId, array $user): bool
+    {
+        $all = self::loadNotifications();
+        $changed = false;
+        $now = date('Y-m-d H:i:s');
+        foreach ($all as &$n) {
+            if (is_array($n) && (string) ($n['id'] ?? '') === $notifId && self::notificationBelongsToUser($n, $user)) {
+                if (empty($n['read_at'])) {
+                    $n['read_at'] = $now;
+                    $changed = true;
+                }
+                break;
+            }
+        }
+        unset($n);
+        if ($changed) {
+            self::saveNotifications($all);
+        }
+        return $changed;
+    }
+
+    public static function markAllNotificationsRead(array $user): int
+    {
+        $all = self::loadNotifications();
+        $count = 0;
+        $now = date('Y-m-d H:i:s');
+        foreach ($all as &$n) {
+            if (is_array($n) && self::notificationBelongsToUser($n, $user) && empty($n['read_at'])) {
+                $n['read_at'] = $now;
+                $count++;
+            }
+        }
+        unset($n);
+        if ($count > 0) {
+            self::saveNotifications($all);
+        }
+        return $count;
+    }
+
+    public static function renderNotificationInbox(array $user, string $csrf, string $homeHref, string $phpPrefix): string
+    {
+        $res = self::getNotificationsForUser($user, 15);
+        $items = $res['items'];
+        $unread = (int) $res['unread'];
+        $curUri = (string) ($_SERVER['REQUEST_URI'] ?? $homeHref);
+        if ($curUri === '' || $curUri[0] !== '/') {
+            $curUri = $homeHref;
+        }
+        $curRedirect = ltrim($curUri, '/');
+        if ($curRedirect === '') {
+            $curRedirect = $homeHref;
+        }
+
+        $badge = $unread > 0
+            ? '<span class="ds-notif-badge" aria-label="ยังไม่อ่าน ' . $unread . ' รายการ">' . ($unread > 99 ? '99+' : $unread) . '</span>'
+            : '';
+
+        $head = '<div class="ds-notif-menu__head">'
+            . '<span>กล่องข้อความแจ้งเตือน' . ($unread > 0 ? ' (' . $unread . ')' : '') . '</span>';
+        if ($unread > 0) {
+            $head .= '<form method="post" action="' . DataStorm::esc($homeHref) . '" style="margin:0">'
+                . '<input type="hidden" name="csrf" value="' . DataStorm::esc($csrf) . '">'
+                . '<input type="hidden" name="action" value="notif_read_all">'
+                . '<input type="hidden" name="next" value="' . DataStorm::esc($curRedirect) . '">'
+                . '<button type="submit" class="ds-notif-readall">อ่านทั้งหมดแล้ว</button>'
+                . '</form>';
+        }
+        $head .= '</div>';
+
+        $listHtml = '';
+        if (!$items) {
+            $listHtml = '<div class="ds-notif-empty">ไม่มีข้อความแจ้งเตือนในขณะนี้</div>';
+        } else {
+            $listHtml = '<div class="ds-notif-list">';
+            foreach ($items as $n) {
+                $isUnread = empty($n['read_at']);
+                $rawLink = (string) ($n['link'] ?? '');
+                $linkHref = '';
+                if ($rawLink !== '') {
+                    $linkHref = str_starts_with($rawLink, 'php/')
+                        ? ($phpPrefix . substr($rawLink, 4))
+                        : ($homeHref === 'index.php' ? $rawLink : ('../' . $rawLink));
+                }
+                $listHtml .= '<div class="ds-notif-item' . ($isUnread ? ' ds-notif-item--unread' : '') . '">'
+                    . '<div class="ds-notif-item__top">'
+                    . '<strong class="ds-notif-item__title">' . DataStorm::esc((string) $n['title']) . '</strong>'
+                    . '<span class="ds-notif-item__time">' . DataStorm::esc(substr((string) ($n['created_at'] ?? ''), 0, 16)) . '</span>'
+                    . '</div>'
+                    . '<div class="ds-notif-item__body">' . nl2br(DataStorm::esc((string) ($n['body'] ?? ''))) . '</div>'
+                    . '<div class="ds-notif-item__foot">'
+                    . '<span class="ds-notif-item__meta">โดย ' . DataStorm::esc((string) ($n['sender_name'] ?? 'ระบบ')) . '</span>'
+                    . '<div class="ds-row ds-gap-2">';
+                if ($linkHref !== '') {
+                    $listHtml .= '<a class="ds-notif-item__link" href="' . DataStorm::esc($linkHref) . '">ไปบันทึกข้อมูล</a>';
+                }
+                if ($isUnread) {
+                    $listHtml .= '<form method="post" action="' . DataStorm::esc($homeHref) . '" style="margin:0">'
+                        . '<input type="hidden" name="csrf" value="' . DataStorm::esc($csrf) . '">'
+                        . '<input type="hidden" name="action" value="notif_read">'
+                        . '<input type="hidden" name="notif_id" value="' . DataStorm::esc((string) $n['id']) . '">'
+                        . '<input type="hidden" name="next" value="' . DataStorm::esc($curRedirect) . '">'
+                        . '<button type="submit" class="ds-notif-item__mark">อ่านแล้ว</button>'
+                        . '</form>';
+                }
+                $listHtml .= '</div></div></div>';
+            }
+            $listHtml .= '</div>';
+        }
+
+        return '<div class="ds-dropdown ds-dropdown--right ds-notif-dropdown" data-ds="dropdown">'
+            . '<button type="button" class="ds-btn ds-btn--ghost ds-btn--sm ds-btn--icon ds-notif-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="กล่องข้อความแจ้งเตือน">'
+            . DataStorm::icon('bell', ['size' => 'sm']) . $badge
+            . '</button>'
+            . '<div class="ds-dropdown__menu ds-notif-menu" role="menu">' . $head . $listHtml . '</div>'
+            . '</div>';
     }
 }
