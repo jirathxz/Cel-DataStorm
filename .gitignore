@@ -8,6 +8,11 @@ Thumbs.db
 # logs & local preview
 *.log
 
+# Python / local deployment scripts
+__pycache__/
+*.pyc
+modal_app.py
+
 # runtime storage & local database state
 php/storage/*.sqlite
 php/storage/*.json
