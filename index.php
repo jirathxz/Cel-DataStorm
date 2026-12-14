@@ -37,6 +37,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             exit;
         }
         $wsCur = $wsStore->current();
+        if ($wsCur === null) {
+            header('Location: index.php');
+            exit;
+        }
         $wsStore->updateConfig((string) $wsCur['id'], [
             'chart_type' => (string) ($_POST['chart_type'] ?? 'bar'),
         ]);
@@ -97,6 +101,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             exit;
         }
         $wsCur = $wsStore->current();
+        if ($wsCur === null) {
+            header('Location: index.php');
+            exit;
+        }
         $yBe   = isset($_POST['year']) ? max(2560, min(2600, (int) $_POST['year'])) : StatsService::currentYearBE();
         $fMon  = isset($_POST['month']) ? max(1, min(12, (int) $_POST['month'])) : (int) date('n');
         $st    = new StatsService(null, ['workspace' => $wsCur['id']]);
@@ -190,12 +198,13 @@ $initials = $user !== null ? mb_strtoupper(mb_substr((string) $user['name'], 0, 
 
 $wsAll = $wsStore->all();
 $wsCurrent = $wsStore->current();
-$stats = new StatsService(null, ['workspace' => $wsCurrent['id']]);
-$stats->seedDefaultsIfEmpty();
-
 $defaultYear = StatsService::currentYearBE();
 $yearBe = isset($_GET['year']) ? max(2560, min(2600, (int) $_GET['year'])) : $defaultYear;
 $focusMonth = isset($_GET['month']) ? max(1, min(12, (int) $_GET['month'])) : (int) date('n');
+
+if ($wsCurrent !== null) {
+$stats = new StatsService(null, ['workspace' => $wsCurrent['id']]);
+$stats->seedDefaultsIfEmpty();
 
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     if ($user === null) {
@@ -289,6 +298,7 @@ $sortedRows = !empty($baseRows) ? $baseRows : $summary['rows'];
 usort($sortedRows, static fn ($a, $b) => $b['total'] <=> $a['total']);
 $topServices = array_slice($sortedRows, 0, 5);
 $topMax = !empty($topServices) ? max(1.0, (float) $topServices[0]['total']) : 1.0;
+} // end if ($wsCurrent !== null)
 
 function fmtNum(float|int|null $n): string
 {
@@ -501,6 +511,25 @@ function fmtNum(float|int|null $n): string
           <?php if ($error !== null): ?>
             <?= DataStorm::alert(DataStorm::esc($error), ['variant' => 'destructive', 'title' => 'เกิดข้อผิดพลาด', 'icon' => DataStorm::icon('x-circle')]) ?>
           <?php endif; ?>
+          <?php if ($wsCurrent === null): ?>
+            <section class="ds-bento-card" style="max-width:640px;margin:2.5rem auto;padding:2.5rem 2rem;text-align:center">
+              <div style="width:3.5rem;height:3.5rem;margin:0 auto 1rem;border-radius:var(--ds-radius-full);background:var(--ds-surface-2);display:flex;align-items:center;justify-content:center;color:var(--ds-foreground)">
+                <?= DataStorm::icon('folder', ['size' => 'lg']) ?>
+              </div>
+              <h1 class="ds-text-xl" style="margin:0 0 0.45rem">ยังไม่มีพื้นที่ทำงาน (Workspace)</h1>
+              <p class="ds-text-sm ds-text-muted" style="margin:0 0 1.4rem;line-height:1.6">
+                ขณะนี้ยังไม่มีพื้นที่ทำงานในระบบ คุณสามารถสร้างพื้นที่ทำงานใหม่เพื่อเริ่มต้นบันทึกสถิติรายเดือน นำเข้าไฟล์ Excel/CSV และดูภาพรวมแดชบอร์ดได้ทันที
+              </p>
+              <div class="ds-row ds-gap-2 ds-wrap" style="justify-content:center">
+                <button type="button" class="ds-btn ds-btn--primary" data-ds-toggle="dialog" data-ds-target="#ws-create-dialog">
+                  <?= DataStorm::icon('plus', ['size' => 'sm']) ?> สร้างพื้นที่ทำงานแรก
+                </button>
+                <a class="ds-btn ds-btn--secondary" href="php/settings.php?tab=stats&amp;section=workspaces&amp;year=<?= $yearBe ?>">
+                  <?= DataStorm::icon('settings', ['size' => 'sm']) ?> จัดการพื้นที่ทำงาน
+                </a>
+              </div>
+            </section>
+          <?php else: ?>
           <div class="ds-dash-head">
             <div class="ds-dash-head__title">
               <h1 class="ds-text-xl" style="margin:0"><?= DataStorm::esc((string) $wsCurrent['name']) ?> · พ.ศ. <?= $yearBe ?></h1>
@@ -809,6 +838,7 @@ function fmtNum(float|int|null $n): string
               </div>
             </details>
           </div>
+          <?php endif; ?>
         </main>
       </div>
     <?php endif; ?>

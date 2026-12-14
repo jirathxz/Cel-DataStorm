@@ -23,6 +23,10 @@ $auth->requireLogin('../index.php?auth=login');
 
 $wsStore = new WorkspaceStore();
 $ws      = $wsStore->current();
+if ($ws === null) {
+    header('HTTP/1.1 404 Not Found');
+    exit('ยังไม่มีพื้นที่ทำงานในระบบ');
+}
 
 $stats = new StatsService(null, ['workspace' => $ws['id']]);
 $stats->seedDefaultsIfEmpty();

@@ -18,6 +18,10 @@ $user = $auth->requireLogin('../index.php?auth=login');
 $wsStore   = new WorkspaceStore();
 $wsAll     = $wsStore->all();
 $wsCurrent = $wsStore->current();
+if ($wsCurrent === null) {
+    header('Location: ../index.php');
+    exit;
+}
 
 $defaultYear = StatsService::currentYearBE();
 $yearBe      = isset($_GET['year']) ? max(2560, min(2600, (int) $_GET['year'])) : $defaultYear;

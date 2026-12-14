@@ -23,6 +23,10 @@ $auth->requireLogin('../index.php?auth=login');
 
 $wsStore = new WorkspaceStore();
 $ws      = $wsStore->current();
+if ($ws === null) {
+    http_response_code(404);
+    exit('ยังไม่มีพื้นที่ทำงานในระบบ');
+}
 
 $stats = new StatsService(null, ['workspace' => $ws['id']]);
 $stats->seedDefaultsIfEmpty();

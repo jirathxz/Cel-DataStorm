@@ -77,8 +77,8 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
                 $items = $loadFeedback();
                 array_unshift($items, [
                     'id'             => 'fb-' . bin2hex(random_bytes(5)),
-                    'workspace_id'   => (string) $wsCurrent['id'],
-                    'workspace_name' => (string) $wsCurrent['name'],
+                    'workspace_id'   => (string) (isset($wsCurrent['id']) ? $wsCurrent['id'] : ''),
+                    'workspace_name' => (string) (isset($wsCurrent['name']) ? $wsCurrent['name'] : 'ทั่วไป'),
                     'user_id'        => (string) $user['id'],
                     'user_name'      => (string) $user['name'],
                     'user_handle'    => Auth::userHandle($user),

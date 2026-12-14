@@ -19,7 +19,7 @@ $user = $auth->requireLogin('../index.php?auth=login');
 $wsStore   = new WorkspaceStore();
 $wsAll     = $wsStore->all();
 $wsCurrent = $wsStore->current();
-$stats     = new StatsService(null, ['workspace' => $wsCurrent['id']]);
+$stats     = $wsCurrent !== null ? new StatsService(null, ['workspace' => $wsCurrent['id']]) : null;
 
 $defaultYear  = StatsService::currentYearBE();
 $selectedYear = isset($_REQUEST['year']) ? max(2560, min(2600, (int) $_REQUEST['year'])) : $defaultYear;
@@ -33,6 +33,9 @@ if (!in_array($tab, ['profile', 'stats', 'users', 'feedback'], true) || (!$isAdm
 $section = (string) ((isset($_REQUEST['section']) ? $_REQUEST['section'] : 'chart'));
 if (!in_array($section, ['chart', 'mapping', 'owners', 'table', 'files', 'manage', 'targets', 'audit', 'workspaces'], true)) {
     $section = 'chart';
+}
+if ($wsCurrent === null && $tab === 'stats') {
+    $section = 'workspaces';
 }
 
 $sourcesFile = __DIR__ . '/storage/year_sources.json';
@@ -184,17 +187,14 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
             header('Location: settings.php?tab=stats&section=manage&year=' . $selectedYear . '&flash=' . urlencode('บันทึกข้อมูลพื้นที่ทำงานและวันปิดรับข้อมูลแล้ว'));
             exit;
         } elseif ($action === 'delete_workspace') {
-            $delWsId = (string) $wsCurrent['id'];
-            if ($delWsId === WorkspaceStore::DEFAULT_ID) {
-                $error = 'ไม่สามารถลบพื้นที่ทำงานหลัก (ita-eservice) ได้';
-            } else {
-                $wsStore->delete($delWsId, WorkspaceStore::DEFAULT_ID);
-                header('Location: ../index.php?ws=' . WorkspaceStore::DEFAULT_ID);
-                exit;
+            if ($wsCurrent !== null) {
+                $wsStore->delete((string) $wsCurrent['id']);
             }
+            header('Location: ../index.php');
+            exit;
         } elseif ($action === 'create_workspace_item') {
             $section = 'workspaces';
-            $prevWsId = (string) $wsCurrent['id'];
+            $prevWsId = $wsCurrent !== null ? (string) $wsCurrent['id'] : null;
             $created = null;
             try {
                 $created = $wsStore->create((string) (isset($_POST['ws_name']) ? $_POST['ws_name'] : ''), (string) (isset($_POST['ws_desc']) ? $_POST['ws_desc'] : ''));
@@ -209,8 +209,12 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
                         (string) (isset($user['name']) ? $user['name'] : 'system')
                     );
                 }
-                $_SESSION['ds_workspace'] = $prevWsId;
-                $stats->logAudit((string) $user['id'], (string) $user['name'], 'create_workspace', 'workspace', (string) $created['id']);
+                if ($prevWsId !== null) {
+                    $_SESSION['ds_workspace'] = $prevWsId;
+                }
+                if ($stats !== null) {
+                    $stats->logAudit((string) $user['id'], (string) $user['name'], 'create_workspace', 'workspace', (string) $created['id']);
+                }
                 header('Location: settings.php?tab=stats&section=workspaces&year=' . $selectedYear . '&flash=' . urlencode('สร้างพื้นที่ทำงาน "' . $created['name'] . '" เรียบร้อยแล้ว'));
                 exit;
             } catch (Exception $e) {
@@ -230,19 +234,22 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
                     'desc'         => (string) (isset($_POST['ws_desc']) ? $_POST['ws_desc'] : ''),
                     'deadline_day' => (int) (isset($_POST['deadline_day']) ? $_POST['deadline_day'] : 0),
                 ]);
-                $stats->logAudit((string) $user['id'], (string) $user['name'], 'update_workspace', 'workspace', $targetWsId);
+                if ($stats !== null) {
+                    $stats->logAudit((string) $user['id'], (string) $user['name'], 'update_workspace', 'workspace', $targetWsId);
+                }
                 header('Location: settings.php?tab=stats&section=workspaces&year=' . $selectedYear . '&flash=' . urlencode('อัปเดตข้อมูลพื้นที่ทำงานเรียบร้อยแล้ว'));
                 exit;
             }
         } elseif ($action === 'delete_workspace_item') {
             $section = 'workspaces';
             $delWsId = (string) (isset($_POST['ws_id']) ? $_POST['ws_id'] : '');
-            if ($delWsId === '' || $delWsId === WorkspaceStore::DEFAULT_ID) {
-                $error = 'ไม่สามารถลบพื้นที่ทำงานหลัก (ita-eservice) ได้';
+            if ($delWsId === '') {
+                $error = 'ไม่พบรหัสพื้นที่ทำงาน';
             } else {
-                $fallbackId = ((string) $wsCurrent['id'] === $delWsId) ? WorkspaceStore::DEFAULT_ID : (string) $wsCurrent['id'];
-                $wsStore->delete($delWsId, $fallbackId);
-                $stats->logAudit((string) $user['id'], (string) $user['name'], 'delete_workspace', 'workspace', $delWsId);
+                $wsStore->delete($delWsId);
+                if ($stats !== null) {
+                    $stats->logAudit((string) $user['id'], (string) $user['name'], 'delete_workspace', 'workspace', $delWsId);
+                }
                 header('Location: settings.php?tab=stats&section=workspaces&year=' . $selectedYear . '&flash=' . urlencode('ลบพื้นที่ทำงานเรียบร้อยแล้ว'));
                 exit;
             }
@@ -297,7 +304,9 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
                 $error = 'ไม่สามารถเปลี่ยนบทบาทของบัญชีตัวเองได้';
             } else {
                 $auth->setUserRole($uid, $role);
-                $stats->logAudit((string) $user['id'], (string) $user['name'], 'set_user_role', 'user', $uid, ['role' => $role]);
+                if ($stats !== null) {
+                    $stats->logAudit((string) $user['id'], (string) $user['name'], 'set_user_role', 'user', $uid, ['role' => $role]);
+                }
                 header('Location: settings.php?tab=users&year=' . $selectedYear . '&flash=' . urlencode('อัปเดตบทบาทผู้ใช้เรียบร้อยแล้ว'));
                 exit;
             }
@@ -309,7 +318,9 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
                 $error = 'ไม่สามารถระงับบัญชีของตัวเองได้';
             } else {
                 $auth->setUserSuspended($uid, $susp);
-                $stats->logAudit((string) $user['id'], (string) $user['name'], $susp ? 'suspend_user' : 'unsuspend_user', 'user', $uid);
+                if ($stats !== null) {
+                    $stats->logAudit((string) $user['id'], (string) $user['name'], $susp ? 'suspend_user' : 'unsuspend_user', 'user', $uid);
+                }
                 header('Location: settings.php?tab=users&year=' . $selectedYear . '&flash=' . urlencode($susp ? 'ระงับบัญชีผู้ใช้แล้ว' : 'ปลดระงับบัญชีผู้ใช้แล้ว'));
                 exit;
             }
@@ -319,7 +330,9 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
             $newPw = (string) ((isset($_POST['reset_password']) ? $_POST['reset_password'] : ''));
             $res = $auth->adminResetPassword($uid, $newPw);
             if ($res['ok']) {
-                $stats->logAudit((string) $user['id'], (string) $user['name'], 'admin_reset_pw', 'user', $uid);
+                if ($stats !== null) {
+                    $stats->logAudit((string) $user['id'], (string) $user['name'], 'admin_reset_pw', 'user', $uid);
+                }
                 header('Location: settings.php?tab=users&year=' . $selectedYear . '&flash=' . urlencode('รีเซ็ตรหัสผ่านผู้ใช้เรียบร้อยแล้ว'));
                 exit;
             }
@@ -346,10 +359,10 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
 }
 
 $allSources = $loadSources();
-$wsSources = array_filter($allSources, static function (array $info) use ($wsCurrent) { return (((isset($info['workspace']) ? $info['workspace'] : 'ita-eservice')) === $wsCurrent['id']); });
+$wsSources = $wsCurrent !== null ? array_filter($allSources, static function (array $info) use ($wsCurrent) { return (((isset($info['workspace']) ? $info['workspace'] : 'ita-eservice')) === $wsCurrent['id']); }) : [];
 $allUsers = $auth->listUsers();
-$ownerMap = Auth::ownerMap((string) $wsCurrent['id']);
-$allServices = $stats->listServices();
+$ownerMap = $wsCurrent !== null ? Auth::ownerMap((string) $wsCurrent['id']) : [];
+$allServices = $stats !== null ? $stats->listServices() : [];
 $ownerCounts = [];
 foreach ($allServices as $svc) {
     $ow = trim((string) ((isset($svc['owner_name']) ? $svc['owner_name'] : '')));
@@ -791,7 +804,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
         <div class="ds-flex ds-items-center ds-justify-between ds-gap-3 ds-wrap">
           <div>
             <h1 class="ds-text-xl" style="margin:0">การตั้งค่า</h1>
-            <p class="ds-text-sm ds-text-muted" style="margin:0.2rem 0 0">จัดการบัญชีผู้ใช้ การแสดงผล รายการบริการ และสิทธิ์ในพื้นที่ทำงาน <strong><?= DataStorm::esc((string) $wsCurrent['name']) ?></strong></p>
+            <p class="ds-text-sm ds-text-muted" style="margin:0.2rem 0 0"><?= $wsCurrent !== null ? ('จัดการบัญชีผู้ใช้ การแสดงผล รายการบริการ และสิทธิ์ในพื้นที่ทำงาน <strong>' . DataStorm::esc((string) $wsCurrent['name']) . '</strong>') : 'ยังไม่มีพื้นที่ทำงานในระบบ สามารถสร้างพื้นที่ทำงานใหม่หรือจัดการผู้ใช้ได้ที่นี่' ?></p>
           </div>
           <?php if ($isAdmin): ?>
             <form method="get" class="ds-row ds-gap-2" style="align-items:center;flex-wrap:nowrap;white-space:nowrap">
@@ -827,6 +840,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'workspaces') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=workspaces&amp;year=<?= $selectedYear ?>">
                 <?= DataStorm::icon('folder', ['size' => 'sm']) ?> จัดการพื้นที่ทำงาน
               </a>
+              <?php if ($wsCurrent !== null): ?>
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'files') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=files&amp;year=<?= $selectedYear ?>">
                 <?= DataStorm::icon('upload', ['size' => 'sm']) ?> ไฟล์ข้อมูลหลักประจำปี
               </a>
@@ -851,6 +865,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
               <a class="ds-ent-nav__item <?= ($tab === 'stats' && $section === 'audit') ? 'is-active' : '' ?>" href="settings.php?tab=stats&amp;section=audit&amp;year=<?= $selectedYear ?>">
                 <?= DataStorm::icon('clock', ['size' => 'sm']) ?> ประวัติการแก้ไข
               </a>
+              <?php endif; ?>
               <div class="ds-settings-nav__sep"></div>
               <span class="ds-settings-nav__group">ผู้ดูแลระบบ</span>
               <a class="ds-ent-nav__item <?= $tab === 'users' ? 'is-active' : '' ?>" href="settings.php?tab=users&amp;year=<?= $selectedYear ?>">
@@ -2139,7 +2154,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                       </form>
                     <?php endforeach; ?>
                   </div>
-                  <?php if ((string) $wsCurrent['id'] !== WorkspaceStore::DEFAULT_ID): ?>
+                  <?php if (true): ?>
                     <form method="post" style="margin-top:1rem;padding-top:0.85rem;border-top:1px solid var(--ds-border)" onsubmit="return confirm('ยืนยันลบพื้นที่ทำงานนี้?')">
                       <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
                       <input type="hidden" name="action" value="delete_workspace">
@@ -2372,12 +2387,14 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                       <p class="ds-bento-card__sub" style="margin-top:0.2rem">แก้ไขชื่อ คำอธิบาย และวันปิดรับข้อมูล (นับจากวันที่ของเดือนถัดไป เพื่อใช้แสดงแถบเตือนและส่งแจ้งเตือนเข้ากล่องข้อความ)</p>
                     </div>
                   </div>
+                  <?php if (!$wsAll): ?>
+                    <div class="ds-text-sm ds-text-muted" style="padding:1.5rem 0;text-align:center">ยังไม่มีพื้นที่ทำงานในระบบ กรุณาสร้างพื้นที่ทำงานใหม่ด้านบน</div>
+                  <?php endif; ?>
                   <div class="ds-stack" style="gap:0.75rem">
                     <?php foreach ($wsAll as $wsItem): ?>
                       <?php
                         $wId = (string) $wsItem['id'];
-                        $isCurWs = $wId === (string) $wsCurrent['id'];
-                        $isDefWs = $wId === WorkspaceStore::DEFAULT_ID;
+                        $isCurWs = $wsCurrent !== null && $wId === (string) $wsCurrent['id'];
                         $wDl = (int) (isset($wsItem['deadline_day']) ? $wsItem['deadline_day'] : 0);
                       ?>
                       <div style="border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);padding:0.85rem 1rem">
@@ -2386,9 +2403,6 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                             <strong><?= DataStorm::esc((string) $wsItem['name']) ?></strong>
                             <span class="ds-text-xs ds-text-muted" style="font-family:var(--ds-font-mono)"><?= DataStorm::esc($wId) ?></span>
                             <span class="ds-owner-pill"><?= $wDl > 0 ? ('ปิดรับวันที่ ' . $wDl . ' ของเดือนถัดไป') : 'ไม่กำหนดวันปิดรับ' ?></span>
-                            <?php if ($isDefWs): ?>
-                              <span class="ds-owner-pill">หลัก</span>
-                            <?php endif; ?>
                             <?php if ($isCurWs): ?>
                               <span class="ds-owner-pill" style="background:var(--ds-foreground);color:var(--ds-background)">กำลังใช้งาน</span>
                             <?php endif; ?>
@@ -2397,15 +2411,13 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                             <?php if (!$isCurWs): ?>
                               <a class="ds-btn ds-btn--secondary ds-btn--sm" href="../index.php?ws=<?= urlencode($wId) ?>"><?= DataStorm::icon('external-link', ['size' => 'sm']) ?> เปิดใช้งาน</a>
                             <?php endif; ?>
-                            <?php if (!$isDefWs): ?>
-                              <form method="post" style="margin:0" onsubmit="return confirm('ยืนยันลบพื้นที่ทำงานนี้? ข้อมูลภายในจะถูกลบทั้งหมด')">
-                                <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
-                                <input type="hidden" name="action" value="delete_workspace_item">
-                                <input type="hidden" name="ws_id" value="<?= DataStorm::esc($wId) ?>">
-                                <input type="hidden" name="year" value="<?= $selectedYear ?>">
-                                <button type="submit" class="ds-btn ds-btn--ghost-danger ds-btn--sm"><?= DataStorm::icon('trash', ['size' => 'sm']) ?> ลบ</button>
-                              </form>
-                            <?php endif; ?>
+                            <form method="post" style="margin:0" onsubmit="return confirm('ยืนยันลบพื้นที่ทำงานนี้? ข้อมูลภายในจะถูกลบทั้งหมด')">
+                              <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
+                              <input type="hidden" name="action" value="delete_workspace_item">
+                              <input type="hidden" name="ws_id" value="<?= DataStorm::esc($wId) ?>">
+                              <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                              <button type="submit" class="ds-btn ds-btn--ghost-danger ds-btn--sm"><?= DataStorm::icon('trash', ['size' => 'sm']) ?> ลบ</button>
+                            </form>
                           </div>
                         </div>
                         <form method="post" class="ds-ws-crud-grid">

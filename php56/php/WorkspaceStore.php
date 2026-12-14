@@ -20,8 +20,7 @@ final class WorkspaceStore
 
     /** @return array<int, array{id:string, name:string, desc:string, created_at:string}> */
     public function all() {
-        $list = $this->load();
-        if (!$list) {
+        if (!is_file($this->file)) {
             $list = [[
                 'id'         => self::DEFAULT_ID,
                 'name'       => 'สถิติ ITA E-Service',
@@ -29,8 +28,9 @@ final class WorkspaceStore
                 'created_at' => date('Y-m-d H:i'),
             ]];
             $this->save($list);
+            return $list;
         }
-        return $list;
+        return $this->load();
     }
 
     public function get($id) {
@@ -43,6 +43,10 @@ final class WorkspaceStore
     }
 
     public function current() {
+        $all = $this->all();
+        if (!$all) {
+            return null;
+        }
         if (session_status() === PHP_SESSION_ACTIVE) {
             if (!empty($_GET['ws'])) {
                 $picked = $this->get((string) $_GET['ws']);
@@ -58,7 +62,7 @@ final class WorkspaceStore
                 }
             }
         }
-        return $this->all()[0];
+        return $all[0];
     }
 
     public function create($name, $desc = '') {
@@ -82,9 +86,9 @@ final class WorkspaceStore
         return $ws;
     }
 
-    /** Delete a non-default workspace (e.g. rollback when initial file import fails). */
+    /** Delete any workspace (all workspaces are deletable; empty list is allowed). */
     public function delete($id, $restoreSessionId = null) {
-        if ($id === '' || $id === self::DEFAULT_ID) {
+        if ($id === '') {
             return false;
         }
         $list = $this->all();
@@ -94,7 +98,23 @@ final class WorkspaceStore
         }
         $this->save($filtered);
         if (session_status() === PHP_SESSION_ACTIVE && ((isset($_SESSION['ds_workspace']) ? $_SESSION['ds_workspace'] : '')) === $id) {
-            $_SESSION['ds_workspace'] = $restoreSessionId ?: self::DEFAULT_ID;
+            $nextId = null;
+            if ($restoreSessionId !== null && $restoreSessionId !== '') {
+                foreach ($filtered as $w) {
+                    if ((isset($w['id']) ? $w['id'] : '') === $restoreSessionId) {
+                        $nextId = $restoreSessionId;
+                        break;
+                    }
+                }
+            }
+            if ($nextId === null && $filtered) {
+                $nextId = (string) (isset($filtered[0]['id']) ? $filtered[0]['id'] : '');
+            }
+            if ($nextId !== null && $nextId !== '') {
+                $_SESSION['ds_workspace'] = $nextId;
+            } else {
+                unset($_SESSION['ds_workspace']);
+            }
         }
         return true;
     }
@@ -785,7 +805,7 @@ final class WorkspaceStore
     }
 
     /** Render the top-nav Workspace Selector dropdown with Create as the last option. */
-    public static function renderNavSwitcher(array $all, array $current) {
+    public static function renderNavSwitcher(array $all, $current) {
         $baseQuery = is_array($_GET) ? $_GET : [];
         unset($baseQuery['flash'], $baseQuery['export']);
         $items = '';
@@ -801,7 +821,7 @@ final class WorkspaceStore
                 . '<span class="ds-ws-item-label">' . DataStorm::esc((string) $w['name']) . '</span>'
                 . '</a>';
         }
-        $items .= '<div class="ds-dropdown__separator"></div>'
+        $items .= ($all ? '<div class="ds-dropdown__separator"></div>' : '')
             . '<button type="button" class="ds-dropdown__item ds-ws-create-item" data-ds-toggle="dialog" data-ds-target="#ws-create-dialog">'
             . DataStorm::icon('plus', ['size' => 'sm'])
             . '<span>สร้างพื้นที่ทำงานใหม่</span>'
@@ -810,7 +830,7 @@ final class WorkspaceStore
         return '<span class="ds-text-muted" style="opacity:0.45">/</span>'
             . '<div class="ds-dropdown ds-ws-dropdown" data-ds="dropdown">'
             . '<button type="button" class="ds-btn ds-btn--secondary ds-btn--sm ds-dropdown__trigger ds-ws-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="เลือกพื้นที่ทำงาน">'
-            . '<span class="ds-ws-trigger__label">' . DataStorm::esc((string) ((isset($current['name']) ? $current['name'] : ''))) . '</span>'
+            . '<span class="ds-ws-trigger__label">' . DataStorm::esc((string) ((isset($current['name']) ? $current['name'] : 'ยังไม่มีพื้นที่ทำงาน'))) . '</span>'
             . DataStorm::icon('chevron-down', ['size' => 'sm'])
             . '</button>'
             . '<div class="ds-dropdown__menu ds-ws-menu" role="menu">' . $items . '</div>'
@@ -820,7 +840,7 @@ final class WorkspaceStore
     /** Render the shared top Enterprise Header across all authenticated pages. */
     public static function renderShellHeader(
         array $wsAll,
-        array $wsCurrent,
+        $wsCurrent,
         $user,
         $csrf,
         $basePrefix = '',
@@ -893,7 +913,7 @@ final class WorkspaceStore
      * @param string $active 'dashboard'|'monthly'|'iframe'|'settings'
      */
     public static function renderMainSidebar(
-        array $wsCurrent,
+        $wsCurrent,
         $active,
         $yearBe,
         $month = null,
@@ -908,15 +928,23 @@ final class WorkspaceStore
         $setHref   = $phpPrefix . 'settings.php?year=' . $yearBe;
         $setStyle  = $active === 'settings' ? ' style="background:var(--ds-surface-2)"' : '';
 
+        $wsItems = '';
+        if ($wsCurrent !== null) {
+            $wsItems .= '<a class="ds-ent-nav__item' . ($active === 'dashboard' ? ' is-active' : '') . '" href="' . DataStorm::esc($homeHref) . '">'
+                . DataStorm::icon('home', ['size' => 'sm']) . ' ภาพรวมสถิติ</a>'
+                . '<a class="ds-ent-nav__item' . ($active === 'monthly' ? ' is-active' : '') . '" href="' . DataStorm::esc($monHref) . '">'
+                . DataStorm::icon('edit', ['size' => 'sm']) . ' บันทึกสถิติรายเดือน</a>'
+                . '<a class="ds-ent-nav__item' . ($active === 'iframe' ? ' is-active' : '') . '" href="' . DataStorm::esc($ifmHref) . '">'
+                . DataStorm::icon('link', ['size' => 'sm']) . ' สร้าง iFrame</a>';
+        } else {
+            $wsItems .= '<a class="ds-ent-nav__item' . ($active === 'dashboard' ? ' is-active' : '') . '" href="' . DataStorm::esc($homeHref) . '">'
+                . DataStorm::icon('home', ['size' => 'sm']) . ' หน้าหลัก</a>';
+        }
+
         return '<aside class="ds-ent-sidebar" aria-label="เมนูหลัก">'
             . '<div class="ds-ent-nav__group">'
-            . '<span class="ds-ent-nav__label">' . DataStorm::esc((string) ((isset($wsCurrent['name']) ? $wsCurrent['name'] : ''))) . '</span>'
-            . '<a class="ds-ent-nav__item' . ($active === 'dashboard' ? ' is-active' : '') . '" href="' . DataStorm::esc($homeHref) . '">'
-            . DataStorm::icon('home', ['size' => 'sm']) . ' ภาพรวมสถิติ</a>'
-            . '<a class="ds-ent-nav__item' . ($active === 'monthly' ? ' is-active' : '') . '" href="' . DataStorm::esc($monHref) . '">'
-            . DataStorm::icon('edit', ['size' => 'sm']) . ' บันทึกสถิติรายเดือน</a>'
-            . '<a class="ds-ent-nav__item' . ($active === 'iframe' ? ' is-active' : '') . '" href="' . DataStorm::esc($ifmHref) . '">'
-            . DataStorm::icon('link', ['size' => 'sm']) . ' สร้าง iFrame</a>'
+            . '<span class="ds-ent-nav__label">' . DataStorm::esc((string) ((isset($wsCurrent['name']) ? $wsCurrent['name'] : 'ยังไม่มีพื้นที่ทำงาน'))) . '</span>'
+            . $wsItems
             . '<a class="ds-ent-nav__item' . ($active === 'guide' ? ' is-active' : '') . '" href="' . DataStorm::esc($guideHref) . '">'
             . DataStorm::icon('file', ['size' => 'sm']) . ' คู่มือใช้งาน</a>'
             . '<a class="ds-ent-nav__item' . ($active === 'feedback' ? ' is-active' : '') . '" href="' . DataStorm::esc($fbHref) . '">'

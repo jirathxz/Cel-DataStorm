@@ -23,6 +23,10 @@ $user = $auth->requireLogin('../index.php?auth=login');
 $wsStore   = new WorkspaceStore();
 $wsAll     = $wsStore->all();
 $wsCurrent = $wsStore->current();
+if ($wsCurrent === null) {
+    header('Location: ../index.php');
+    exit;
+}
 $stats     = new StatsService(null, ['workspace' => $wsCurrent['id']]);
 $stats->seedDefaultsIfEmpty();
 

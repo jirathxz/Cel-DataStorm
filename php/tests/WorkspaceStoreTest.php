@@ -123,7 +123,8 @@ $wsChain = [
 $chainRows = WorkspaceStore::applyTableFormulas($wsChain, $stChain->getYearMatrix(2569)['rows']);
 eq('3-deep reverse formula chain converges (R1=400)', $chainRows[0]['months'][1], 400.0);
 eq('workspace delete removes non-default workspace', $store->delete($ws['id']), true);
-eq('workspace delete cannot remove default workspace', $store->delete(WorkspaceStore::DEFAULT_ID), false);
+eq('workspace delete can remove default workspace', $store->delete(WorkspaceStore::DEFAULT_ID), true);
+eq('empty workspace list returns null current()', $store->current(), null);
 
 // 5. Security: importSourceFileForYear rejects .php upload (RCE prevention)
 $evilTmp = $tmpDir . '/evil.tmp';
