@@ -2407,6 +2407,43 @@ input[type="file"].ds-input::file-selector-button {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Similarity Service Grouping (>=80%) ---- */
+.ds-sim-group {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  background: var(--ds-surface-2, transparent);
+}
+.ds-sim-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0 0.15rem;
+}
+.ds-sim-group__title {
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: var(--ds-foreground);
+}
+.ds-sim-group__meta {
+  font-size: 0.72rem;
+  color: var(--ds-muted-foreground);
+}
+.ds-group-row td {
+  background: var(--ds-surface-2, rgba(0, 0, 0, 0.03));
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  color: var(--ds-foreground);
+  padding: 0.45rem 0.75rem;
+  border-top: 1px solid var(--ds-border);
+  border-bottom: 1px solid var(--ds-border);
+}
 /* ==========================================================================
    LIB-DataStorm · charts & data-viz
    Flat (no shadows) — SVG charts for analysis and dashboards/presentations.

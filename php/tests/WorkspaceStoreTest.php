@@ -139,6 +139,18 @@ eq('May 2569 keeps day 31', $dMay31['due_day'], 31);
 $dDec = WorkspaceStore::resolveDueDateInfo(15, 12, 2569); // Dec 2569 -> Jan 2570
 eq('Dec 2569 rolls over to Jan 2570', $dDec['due_year_be'] . '-' . $dDec['due_month'], '2570-1');
 
+// 4c. 80%+ similarity grouping for service pairs (e.g. คน vs ครั้ง)
+$simRows = [
+    ['service' => ['id' => 1, 'name' => 'บริการห้องประชุมเฟื่องฟ้า', 'unit' => 'คน']],
+    ['service' => ['id' => 2, 'name' => 'บริการห้องประชุมเฟื่องฟ้า', 'unit' => 'ครั้ง']],
+    ['service' => ['id' => 3, 'name' => 'บริการชม Netflix', 'unit' => 'คน']],
+];
+$simGroups = WorkspaceStore::groupSimilarServices($simRows, 80.0);
+eq('80% similarity groups 3 rows into 2 groups', count($simGroups), 2);
+eq('first group has is_group=true with 2 items', $simGroups[0]['is_group'] && count($simGroups[0]['items']) === 2, true);
+eq('first group units track คน and ครั้ง', implode('/', $simGroups[0]['units']), 'คน/ครั้ง');
+eq('unrelated service stays ungrouped', $simGroups[1]['is_group'], false);
+
 // 5. Security: importSourceFileForYear rejects .php upload (RCE prevention)
 $evilTmp = $tmpDir . '/evil.tmp';
 file_put_contents($evilTmp, '<?php echo "pwned"; ?>');

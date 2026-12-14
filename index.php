@@ -820,18 +820,30 @@ function fmtNum(float|int|null $n): string
                     </tr>
                   </thead>
                   <tbody>
-                    <?php foreach ($summary['rows'] as $r): ?>
-                      <?php $s = $r['service']; ?>
-                      <tr data-q="<?= DataStorm::esc(mb_strtolower((string) $s['name'] . ' ' . (string) $s['owner_name'])) ?>">
-                        <td>
-                          <strong><?= DataStorm::esc((string) $s['name']) ?></strong>
-                          <span class="ds-table__sub">หน่วย: <?= DataStorm::esc((string) $s['unit']) ?></span>
-                        </td>
-                        <td class="ds-text-muted ds-sm-hidden"><?= DataStorm::esc((string) ($s['owner_name'] ?: '—')) ?></td>
-                        <td class="ds-num"><?= fmtNum($r['months'][$focusMonth]) ?></td>
-                        <td class="ds-num" style="font-weight:600"><?= fmtNum($r['total']) ?></td>
-                        <td class="ds-num ds-text-muted ds-sm-hidden"><?= fmtNum($r['fiscal_total']) ?></td>
-                      </tr>
+                    <?php $dashGroups = WorkspaceStore::groupSimilarServices($summary['rows'], 80.0); ?>
+                    <?php foreach ($dashGroups as $dg): ?>
+                      <?php if ($dg['is_group']): ?>
+                        <tr class="ds-group-row">
+                          <td colspan="5">
+                            <?= DataStorm::icon('folder', ['size' => 'sm']) ?>
+                            <?= DataStorm::esc($dg['label']) ?>
+                            <span class="ds-text-muted" style="font-weight:400"> · <?= count($dg['items']) ?> รายการ (<?= DataStorm::esc(implode(' / ', $dg['units'])) ?>)</span>
+                          </td>
+                        </tr>
+                      <?php endif; ?>
+                      <?php foreach ($dg['items'] as $r): ?>
+                        <?php $s = $r['service']; ?>
+                        <tr data-q="<?= DataStorm::esc(mb_strtolower((string) $s['name'] . ' ' . (string) $s['owner_name'])) ?>">
+                          <td>
+                            <strong><?= DataStorm::esc((string) $s['name']) ?></strong>
+                            <span class="ds-table__sub">หน่วย: <?= DataStorm::esc((string) $s['unit']) ?></span>
+                          </td>
+                          <td class="ds-text-muted ds-sm-hidden"><?= DataStorm::esc((string) ($s['owner_name'] ?: '—')) ?></td>
+                          <td class="ds-num"><?= fmtNum($r['months'][$focusMonth]) ?></td>
+                          <td class="ds-num" style="font-weight:600"><?= fmtNum($r['total']) ?></td>
+                          <td class="ds-num ds-text-muted ds-sm-hidden"><?= fmtNum($r['fiscal_total']) ?></td>
+                        </tr>
+                      <?php endforeach; ?>
                     <?php endforeach; ?>
                   </tbody>
                 </table>

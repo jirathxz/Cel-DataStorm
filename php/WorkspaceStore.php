@@ -1083,6 +1083,124 @@ final class WorkspaceStore
         ];
     }
 
+    /**
+     * Normalize a service name for similarity comparison (strip unit suffixes / parenthetical qualifiers).
+     */
+    private static function normalizeServiceNameForGroup(string $name): string
+    {
+        $s = mb_strtolower(trim($name));
+        $s = (string) preg_replace('/\((?:จำนวน)?(?:คน|ครั้ง|เล่ม|ภาพ|เรื่อง|ชิ้น|ชุด|แห่ง|ชั่วโมง|บาท)\)\s*$/u', '', $s);
+        $s = (string) preg_replace('/:\s*(?:คน|ครั้ง|เล่ม|ภาพ|เรื่อง|ชิ้น|ชุด|แห่ง)\s*$/u', '', $s);
+        $s = (string) preg_replace('/\s+/u', ' ', trim($s));
+        return $s;
+    }
+
+    /** UTF-8 safe similarity percentage (0..100) using codepoint Levenshtein distance. */
+    public static function nameSimilarityPercent(string $a, string $b): float
+    {
+        $na = self::normalizeServiceNameForGroup($a);
+        $nb = self::normalizeServiceNameForGroup($b);
+        if ($na === '' || $nb === '') {
+            return 0.0;
+        }
+        if ($na === $nb) {
+            return 100.0;
+        }
+        $ca = preg_split('//u', $na, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $cb = preg_split('//u', $nb, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $la = count($ca);
+        $lb = count($cb);
+        $maxLen = max($la, $lb);
+        if ($maxLen === 0) {
+            return 100.0;
+        }
+        $prev = range(0, $lb);
+        for ($i = 1; $i <= $la; $i++) {
+            $curr = [$i];
+            for ($j = 1; $j <= $lb; $j++) {
+                $cost = ($ca[$i - 1] === $cb[$j - 1]) ? 0 : 1;
+                $curr[$j] = min($curr[$j - 1] + 1, $prev[$j] + 1, $prev[$j - 1] + $cost);
+            }
+            $prev = $curr;
+        }
+        return round((1.0 - ($prev[$lb] / $maxLen)) * 100.0, 2);
+    }
+
+    private static function commonGroupLabel(array $items): string
+    {
+        $names = [];
+        foreach ($items as $it) {
+            $n = trim((string) ($it['service']['name'] ?? ''));
+            if ($n !== '') {
+                $names[] = $n;
+            }
+        }
+        if (!$names) {
+            return 'กลุ่มรายการ';
+        }
+        $first = preg_split('//u', $names[0], -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $prefixLen = count($first);
+        for ($k = 1; $k < count($names); $k++) {
+            $chars = preg_split('//u', $names[$k], -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $lim = min($prefixLen, count($chars));
+            $m = 0;
+            while ($m < $lim && $first[$m] === $chars[$m]) {
+                $m++;
+            }
+            $prefixLen = $m;
+        }
+        $label = implode('', array_slice($first, 0, $prefixLen));
+        $label = trim((string) preg_replace('/[\s:(\-\/]+$/u', '', $label));
+        return mb_strlen($label) >= 4 ? $label : self::normalizeServiceNameForGroup($names[0]);
+    }
+
+    /**
+     * Group service rows whose names are >= $threshold% similar (e.g. คน vs ครั้ง).
+     *
+     * @return array<int, array{label:string,is_group:bool,units:array<int,string>,items:array<int,array>}>
+     */
+    public static function groupSimilarServices(array $rows, float $threshold = 80.0, bool $consecutiveOnly = false): array
+    {
+        $n = count($rows);
+        $used = [];
+        $groups = [];
+        for ($i = 0; $i < $n; $i++) {
+            if (isset($used[$i])) {
+                continue;
+            }
+            $used[$i] = true;
+            $items = [$rows[$i]];
+            $baseName = (string) ($rows[$i]['service']['name'] ?? '');
+            for ($j = $i + 1; $j < $n; $j++) {
+                if (isset($used[$j])) {
+                    continue;
+                }
+                $candName = (string) ($rows[$j]['service']['name'] ?? '');
+                if (self::nameSimilarityPercent($baseName, $candName) >= $threshold) {
+                    $used[$j] = true;
+                    $items[] = $rows[$j];
+                } elseif ($consecutiveOnly) {
+                    break;
+                }
+            }
+            $units = [];
+            foreach ($items as $it) {
+                $u = trim((string) ($it['service']['unit'] ?? ''));
+                if ($u !== '' && !in_array($u, $units, true)) {
+                    $units[] = $u;
+                }
+            }
+            $isGroup = count($items) >= 2;
+            $groups[] = [
+                'label'    => $isGroup ? self::commonGroupLabel($items) : $baseName,
+                'is_group' => $isGroup,
+                'units'    => $units,
+                'items'    => $items,
+            ];
+        }
+        return $groups;
+    }
+
     /* ==================================================================
      * In-App Notification Inbox (replaces external LINE reminders)
      * ================================================================*/

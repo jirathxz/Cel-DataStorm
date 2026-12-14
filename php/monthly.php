@@ -755,7 +755,16 @@ function fmtDisp(float|int $n): string
                     </span>
                   </summary>
                   <div class="ita-group__body">
-                    <?php foreach ($owItems as $r): ?>
+                    <?php $simGroups = WorkspaceStore::groupSimilarServices($owItems, 80.0); ?>
+                    <?php foreach ($simGroups as $sg): ?>
+                      <?php if ($sg['is_group']): ?>
+                        <div class="ds-sim-group">
+                          <div class="ds-sim-group__head">
+                            <span class="ds-sim-group__title"><?= DataStorm::icon('folder', ['size' => 'sm']) ?> <?= DataStorm::esc($sg['label']) ?></span>
+                            <span class="ds-sim-group__meta"><?= count($sg['items']) ?> รายการ (<?= DataStorm::esc(implode(' / ', $sg['units'])) ?>)</span>
+                          </div>
+                      <?php endif; ?>
+                    <?php foreach ($sg['items'] as $r): ?>
                       <?php
                         $s = $r['service'];
                         $sid = (int) $s['id'];
@@ -829,6 +838,10 @@ function fmtDisp(float|int $n): string
                         </div>
                       </div>
                     <?php endforeach; ?>
+                      <?php if ($sg['is_group']): ?>
+                        </div>
+                      <?php endif; ?>
+                    <?php endforeach; ?>
                   </div>
                 </details>
               <?php endforeach; ?>
@@ -879,7 +892,18 @@ function fmtDisp(float|int $n): string
                   </tr>
                 </thead>
                 <tbody>
-                  <?php foreach ($visibleRows as $r): ?>
+                  <?php $gridGroups = WorkspaceStore::groupSimilarServices($visibleRows, 80.0, true); ?>
+                  <?php foreach ($gridGroups as $gg): ?>
+                    <?php if ($gg['is_group']): ?>
+                      <tr class="ds-group-row">
+                        <td colspan="<?= 13 + count($summaryCols) ?>">
+                          <?= DataStorm::icon('folder', ['size' => 'sm']) ?>
+                          <?= DataStorm::esc($gg['label']) ?>
+                          <span class="ds-text-muted" style="font-weight:400"> · <?= count($gg['items']) ?> รายการ (<?= DataStorm::esc(implode(' / ', $gg['units'])) ?>)</span>
+                        </td>
+                      </tr>
+                    <?php endif; ?>
+                  <?php foreach ($gg['items'] as $r): ?>
                     <?php
                       $s = $r['service'];
                       $sid = (int) $s['id'];
@@ -920,6 +944,7 @@ function fmtDisp(float|int $n): string
                         <td class="is-auto" data-summary-col="<?= $cIdx ?>" title="สูตร: <?= DataStorm::esc((string) $cInfo['formula']) ?>"><?= $sVal !== null ? fmtDisp($sVal) : '—' ?></td>
                       <?php endforeach; ?>
                     </tr>
+                  <?php endforeach; ?>
                   <?php endforeach; ?>
                 </tbody>
                 <tfoot>
