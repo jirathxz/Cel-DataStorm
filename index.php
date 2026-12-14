@@ -117,12 +117,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
 
         $deadlineD = (int) ($wsCur['deadline_day'] ?? 0);
-        $ceY = $yBe - 543;
-        $dMon = $fMon === 12 ? 1 : $fMon + 1;
-        $dYr  = $fMon === 12 ? $ceY + 1 : $ceY;
-        $dueText = $deadlineD > 0
-            ? ("กำหนดส่งวันที่ {$deadlineD} " . StatsService::MONTHS[$dMon] . ' ' . ($dYr + 543))
-            : 'แจ้งเตือนบันทึกข้อมูลประจำเดือน';
+        if ($deadlineD > 0) {
+            $dueInfo = WorkspaceStore::resolveDueDateInfo($deadlineD, $fMon, $yBe);
+            $dueText = "กำหนดส่งวันที่ {$dueInfo['due_day']} " . StatsService::MONTHS[$dueInfo['due_month']] . " {$dueInfo['due_year_be']} (เดือนนี้มี {$dueInfo['days_in_month']} วัน)";
+        } else {
+            $dueText = 'แจ้งเตือนบันทึกข้อมูลประจำเดือน';
+        }
 
         $ownersList = [];
         foreach (($sum['rows'] ?? []) as $r) {
@@ -582,17 +582,17 @@ function fmtNum(float|int|null $n): string
                 }
             }
             if ($deadlineDay > 0 && !empty($pendingOwners)):
-                $ceYear = $yearBe - 543;
-                $dueMonth = $focusMonth === 12 ? 1 : $focusMonth + 1;
-                $dueYear  = $focusMonth === 12 ? $ceYear + 1 : $ceYear;
-                $dueTs    = mktime(23, 59, 59, $dueMonth, $deadlineDay, $dueYear);
-                $daysLeft = (int) floor(($dueTs - time()) / 86400);
+                $dueInfo     = WorkspaceStore::resolveDueDateInfo($deadlineDay, $focusMonth, $yearBe);
+                $dueMonth    = $dueInfo['due_month'];
+                $actualDueD  = $dueInfo['due_day'];
+                $daysInDueM  = $dueInfo['days_in_month'];
+                $daysLeft    = $dueInfo['days_left'];
           ?>
             <div class="ds-card ds-flex ds-items-center ds-justify-between ds-gap-3 ds-wrap" style="padding:0.85rem 1.15rem">
               <div class="ds-stack" style="gap:0.2rem">
                 <div class="ds-row ds-gap-2 ds-wrap">
                   <strong><?= $daysLeft < 0 ? 'เลยกำหนดส่งข้อมูลเดือน' . StatsService::MONTHS[$focusMonth] : 'กำหนดส่งข้อมูลเดือน' . StatsService::MONTHS[$focusMonth] ?></strong>
-                  <span class="ds-owner-pill"><?= $daysLeft < 0 ? ('เลยกำหนด ' . abs($daysLeft) . ' วัน') : ('เหลืออีก ' . $daysLeft . ' วัน · วันที่ ' . $deadlineDay . ' ' . StatsService::MONTHS_SHORT[$dueMonth]) ?></span>
+                  <span class="ds-owner-pill"><?= $daysLeft < 0 ? ('เลยกำหนด ' . abs($daysLeft) . ' วัน') : ('เหลืออีก ' . $daysLeft . ' วัน · วันที่ ' . $actualDueD . ' ' . StatsService::MONTHS_SHORT[$dueMonth] . ' (' . StatsService::MONTHS_SHORT[$dueMonth] . ' มี ' . $daysInDueM . ' วัน)') ?></span>
                 </div>
                 <div class="ds-text-xs ds-text-muted">
                   ค้างส่ง <?= count($pendingOwners) ?> คน: <?= DataStorm::esc(implode(', ', array_map(static fn ($p) => $p['name'] . ' (' . $p['rem'] . ')', array_slice($pendingOwners, 0, 5)))) ?><?= count($pendingOwners) > 5 ? ' ...' : '' ?>

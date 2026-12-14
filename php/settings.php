@@ -2121,11 +2121,11 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                       <select class="ds-input ds-input--surface" id="ws_deadline_day" name="deadline_day">
                         <?php $curDl = (int) ($wsCurrent['deadline_day'] ?? 0); ?>
                         <option value="0" <?= $curDl === 0 ? 'selected' : '' ?>>ปิดการแจ้งเตือนวันปิดรับ</option>
-                        <?php for ($d = 1; $d <= 28; $d++): ?>
-                          <option value="<?= $d ?>" <?= $curDl === $d ? 'selected' : '' ?>>วันที่ <?= $d ?> ของเดือนถัดไป</option>
+                        <?php for ($d = 1; $d <= 31; $d++): ?>
+                          <option value="<?= $d ?>" <?= $curDl === $d ? 'selected' : '' ?>><?= $d === 31 ? 'วันที่ 31 / สิ้นเดือน (ปรับตามจำนวนวันจริงของเดือน)' : ('วันที่ ' . $d . ' ของเดือนถัดไป') ?></option>
                         <?php endfor; ?>
                       </select>
-                      <span class="ds-text-xs ds-text-muted">กำหนดวันครบกำหนดส่งข้อมูลของเดือนถัดไป (เช่น สถิติเดือน ม.ค. ส่งภายในวันที่เลือกของเดือน ก.พ.) เพื่อแจ้งเตือนผู้ค้างส่งบน Dashboard และกล่องข้อความ</span>
+                      <span class="ds-text-xs ds-text-muted">รองรับวันที่ 1–31 (หากเดือนถัดไปมี 28, 29 หรือ 30 วัน ระบบจะปรับเป็นวันสุดท้ายของเดือนนั้นให้อัตโนมัติ)</span>
                     </div>
                   </div>
                 </form>
@@ -2402,7 +2402,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                           <div class="ds-row ds-gap-2 ds-wrap">
                             <strong><?= DataStorm::esc((string) $wsItem['name']) ?></strong>
                             <span class="ds-text-xs ds-text-muted" style="font-family:var(--ds-font-mono)"><?= DataStorm::esc($wId) ?></span>
-                            <span class="ds-owner-pill"><?= $wDl > 0 ? ('ปิดรับวันที่ ' . $wDl . ' ของเดือนถัดไป') : 'ไม่กำหนดวันปิดรับ' ?></span>
+                            <span class="ds-owner-pill"><?= $wDl === 31 ? 'ปิดรับสิ้นเดือน (ปรับตามวันจริง)' : ($wDl > 0 ? ('ปิดรับวันที่ ' . $wDl . ' ของเดือนถัดไป') : 'ไม่กำหนดวันปิดรับ') ?></span>
                             <?php if ($isCurWs): ?>
                               <span class="ds-owner-pill" style="background:var(--ds-foreground);color:var(--ds-background)">กำลังใช้งาน</span>
                             <?php endif; ?>
@@ -2437,8 +2437,8 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                             <label class="ds-label">กำหนดวันปิดรับข้อมูล</label>
                             <select class="ds-input ds-input--surface" name="deadline_day">
                               <option value="0" <?= $wDl === 0 ? 'selected' : '' ?>>ปิดการแจ้งเตือนวันปิดรับ</option>
-                              <?php for ($d = 1; $d <= 28; $d++): ?>
-                                <option value="<?= $d ?>" <?= $wDl === $d ? 'selected' : '' ?>>วันที่ <?= $d ?> ของเดือนถัดไป</option>
+                              <?php for ($d = 1; $d <= 31; $d++): ?>
+                                <option value="<?= $d ?>" <?= $wDl === $d ? 'selected' : '' ?>><?= $d === 31 ? 'วันที่ 31 / สิ้นเดือน (ปรับตามวันจริง)' : ('วันที่ ' . $d . ' ของเดือนถัดไป') ?></option>
                               <?php endfor; ?>
                             </select>
                           </div>

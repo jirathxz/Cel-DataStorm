@@ -188,7 +188,7 @@ final class WorkspaceStore
                 }
                 if (array_key_exists('deadline_day', $patch)) {
                     $d = (int) $patch['deadline_day'];
-                    $w['deadline_day'] = ($d >= 1 && $d <= 28) ? $d : 0;
+                    $w['deadline_day'] = ($d >= 1 && $d <= 31) ? $d : 0;
                 }
                 if (isset($patch['chart_type']) && isset(self::CHART_TYPES[(string) $patch['chart_type']])) {
                     $w['chart_type'] = (string) $patch['chart_type'];
@@ -1053,6 +1053,34 @@ final class WorkspaceStore
         $tmp = $this->file . '.tmp.' . bin2hex(random_bytes(4));
         file_put_contents($tmp, json_encode($list, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
         rename($tmp, $this->file);
+    }
+
+    /**
+     * Resolve actual deadline date for the month following $focusMonth/$yearBe,
+     * clamping to the real number of days in that next month (28/29/30/31).
+     *
+     * @return array{due_day:int,requested_day:int,days_in_month:int,clamped:bool,due_month:int,due_year_be:int,due_ts:int,days_left:int}
+     */
+    public static function resolveDueDateInfo(int $deadlineDay, int $focusMonth, int $yearBe, ?int $now = null): array
+    {
+        $dueMonth    = $focusMonth === 12 ? 1 : $focusMonth + 1;
+        $dueYearCe   = ($focusMonth === 12 ? $yearBe + 1 : $yearBe) - 543;
+        $daysInMonth = (int) date('t', mktime(0, 0, 0, $dueMonth, 1, $dueYearCe));
+        $reqDay      = max(1, min(31, $deadlineDay));
+        $actualDay   = min($reqDay, $daysInMonth);
+        $dueTs       = mktime(23, 59, 59, $dueMonth, $actualDay, $dueYearCe);
+        $nowTs       = $now ?? time();
+        $daysLeft    = (int) floor(($dueTs - $nowTs) / 86400);
+        return [
+            'due_day'       => $actualDay,
+            'requested_day' => $reqDay,
+            'days_in_month' => $daysInMonth,
+            'clamped'       => $actualDay < $reqDay,
+            'due_month'     => $dueMonth,
+            'due_year_be'   => $dueYearCe + 543,
+            'due_ts'        => $dueTs,
+            'days_left'     => $daysLeft,
+        ];
     }
 
     /* ==================================================================

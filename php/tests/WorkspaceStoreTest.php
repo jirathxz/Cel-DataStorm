@@ -126,6 +126,19 @@ eq('workspace delete removes non-default workspace', $store->delete($ws['id']), 
 eq('workspace delete can remove default workspace', $store->delete(WorkspaceStore::DEFAULT_ID), true);
 eq('empty workspace list returns null current()', $store->current(), null);
 
+// 4b. Month-length-aware deadline resolution (28 / 29 / 30 / 31 & Dec->Jan rollover)
+$dFeb28 = WorkspaceStore::resolveDueDateInfo(31, 1, 2569); // Jan 2569 -> Feb 2026 (28 days)
+eq('Feb 2569 (non-leap) clamps day 31 to 28', $dFeb28['due_day'], 28);
+eq('Feb 2569 days_in_month is 28', $dFeb28['days_in_month'], 28);
+$dFeb29 = WorkspaceStore::resolveDueDateInfo(31, 1, 2571); // Jan 2571 -> Feb 2028 (leap year, 29 days)
+eq('Feb 2571 (leap year) clamps day 31 to 29', $dFeb29['due_day'], 29);
+$dApr30 = WorkspaceStore::resolveDueDateInfo(31, 3, 2569); // Mar 2569 -> Apr 2026 (30 days)
+eq('Apr 2569 clamps day 31 to 30', $dApr30['due_day'], 30);
+$dMay31 = WorkspaceStore::resolveDueDateInfo(31, 4, 2569); // Apr 2569 -> May 2026 (31 days)
+eq('May 2569 keeps day 31', $dMay31['due_day'], 31);
+$dDec = WorkspaceStore::resolveDueDateInfo(15, 12, 2569); // Dec 2569 -> Jan 2570
+eq('Dec 2569 rolls over to Jan 2570', $dDec['due_year_be'] . '-' . $dDec['due_month'], '2570-1');
+
 // 5. Security: importSourceFileForYear rejects .php upload (RCE prevention)
 $evilTmp = $tmpDir . '/evil.tmp';
 file_put_contents($evilTmp, '<?php echo "pwned"; ?>');
