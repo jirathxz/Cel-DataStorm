@@ -45,3 +45,11 @@ php -S 127.0.0.1:9090 -t .
 ```powershell
 php -S 127.0.0.1:9090 -t php56
 ```
+
+### Deploy ขึ้น Modal.com (Apache + PHP 5.6 + MySQL + phpMyAdmin)
+
+โปรเจกต์มีไฟล์ `modal_app.py` สำหรับ deploy เวอร์ชัน `php56/` พร้อม Apache, PHP 5.6, MySQL และ phpMyAdmin 4.9.11 (รองรับ Volume เก็บข้อมูลถาวร):
+
+```powershell
+modal deploy modal_app.py
+```

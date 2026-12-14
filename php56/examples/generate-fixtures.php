@@ -149,7 +149,8 @@ $header1['Q2'] = 'ต.ค.68-ก.ย.69';
 $header1['R2'] = 'ก.ค.68-พ.ค.69';
 $sheet1Rows .= $statsRow(2, $header1);
 
-foreach ([['บริการ A', 3], ['บริการ B', 4], ['บริการ C', 5]] as [$label, $rowNo]) {
+foreach ([['บริการ A', 3], ['บริการ B', 4], ['บริการ C', 5]] as $__rowPair) {
+    list($label, $rowNo) = $__rowPair;
     $cells = ['C' . $rowNo => $label];
     for ($i = 0; $i < 12; $i++) {
         $cells[$colName(3 + $i) . $rowNo] = $i + 1;

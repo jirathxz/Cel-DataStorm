@@ -43,7 +43,7 @@ $showChart  = ((isset($_GET['chart']) ? $_GET['chart'] : '1')) !== '0';
 $showTop    = ((isset($_GET['top']) ? $_GET['top'] : '1')) !== '0';
 
 $wsRender = $ws;
-if (!empty($_GET['chart_type']) && isset(WorkspaceStore::CHART_TYPES[(string) $_GET['chart_type']])) {
+if (!empty($_GET['chart_type']) && array_key_exists((string) $_GET['chart_type'], WorkspaceStore::CHART_TYPES)) {
     $wsRender['chart_type'] = (string) $_GET['chart_type'];
 }
 if (isset($_GET['values'])) {

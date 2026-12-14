@@ -66,7 +66,7 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
             $subject = trim((string) ((isset($_POST['subject']) ? $_POST['subject'] : '')));
             $message = trim((string) ((isset($_POST['message']) ? $_POST['message'] : '')));
 
-            if (!isset(FB_CATEGORIES[$cat])) {
+            if (!array_key_exists($cat, FB_CATEGORIES)) {
                 $cat = 'suggestion';
             }
             if (mb_strlen($subject) < 2) {
@@ -96,7 +96,7 @@ if (((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET')) =
         } elseif ($action === 'update_status' && $isAdmin) {
             $fid = (string) ((isset($_POST['feedback_id']) ? $_POST['feedback_id'] : ''));
             $st  = (string) ((isset($_POST['status']) ? $_POST['status'] : 'new'));
-            if ($fid !== '' && isset(FB_STATUSES[$st])) {
+            if ($fid !== '' && array_key_exists($st, FB_STATUSES)) {
                 $items = $loadFeedback();
                 foreach ($items as &$it) {
                     if (((isset($it['id']) ? $it['id'] : '')) === $fid) {

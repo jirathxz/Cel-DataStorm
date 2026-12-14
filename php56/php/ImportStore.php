@@ -9,7 +9,11 @@ require_once __DIR__ . '/compat56.php';
 
 final class ImportStore
 {
-    public function __construct(private $file) {}
+    private $file;
+
+    public function __construct($file) {
+        $this->file = $file;
+    }
 
     /** @return array<int,array<string,mixed>> newest first */
     public function all() {

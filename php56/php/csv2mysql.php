@@ -33,7 +33,7 @@ require __DIR__ . '/CsvToMysql.php';
 
 function usage() {
     $self = basename((isset($_SERVER['argv'][0]) ? $_SERVER['argv'][0] : 'csv2mysql.php'));
-    fwrite(STDOUT, <<<TXT
+    $txt = <<<TXT
 CSV → MySQL importer
 
 Usage: php {$self} --file=data.csv --table=people [options]
@@ -55,7 +55,8 @@ Usage: php {$self} --file=data.csv --table=people [options]
   --host=H  --port=P  --user=U  --pass=P  --db=NAME
   (or env DB_HOST / DB_PORT / DB_USER / DB_PASS / DB_NAME)
 
-TXT);
+TXT;
+    fwrite(STDOUT, $txt);
     fwrite(STDOUT, "\n");
 }
 

@@ -163,7 +163,7 @@ final class WorkspaceStore
                     $d = (int) $patch['deadline_day'];
                     $w['deadline_day'] = ($d >= 1 && $d <= 28) ? $d : 0;
                 }
-                if (isset($patch['chart_type']) && isset(self::CHART_TYPES[(string) $patch['chart_type']])) {
+                if (isset($patch['chart_type']) && array_key_exists((string) $patch['chart_type'], self::CHART_TYPES)) {
                     $w['chart_type'] = (string) $patch['chart_type'];
                 }
                 if (array_key_exists('show_values', $patch)) {
@@ -181,7 +181,7 @@ final class WorkspaceStore
                 }
                 if (isset($patch['palette_preset'])) {
                     $p = (string) $patch['palette_preset'];
-                    if (isset(self::CHART_PALETTES[$p]) || $p === 'custom') {
+                    if (array_key_exists($p, self::CHART_PALETTES) || $p === 'custom') {
                         $w['palette_preset'] = $p;
                     }
                 }
@@ -746,7 +746,7 @@ final class WorkspaceStore
     /** Render the configured DataStorm::chart for a 12-month summary (with optional YoY comparison overlay). */
     public static function renderChart(array $ws, array $monthChart, $seriesName = 'ยอดรวม', $prevMonthChart = null, $prevSeriesName = null) {
         $type = (string) ((isset($ws['chart_type']) ? $ws['chart_type'] : 'bar'));
-        if (!isset(self::CHART_TYPES[$type])) {
+        if (!array_key_exists($type, self::CHART_TYPES)) {
             $type = 'bar';
         }
         $showValues = array_key_exists('show_values', $ws) ? (bool) $ws['show_values'] : true;

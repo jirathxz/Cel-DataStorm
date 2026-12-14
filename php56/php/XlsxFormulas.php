@@ -730,13 +730,16 @@ final class XlsxFormulas
 
             /* the older spellings of names Excel still accepts */
             'AVG' => static function (array $args) {
-                return self::functions()['AVERAGE']($args);
+                $fns = self::functions();
+                return call_user_func($fns['AVERAGE'], $args);
             },
             'CONCATENATE' => static function (array $args) {
-                return self::functions()['CONCAT']($args);
+                $fns = self::functions();
+                return call_user_func($fns['CONCAT'], $args);
             },
             'POW' => static function (array $args) {
-                return self::functions()['POWER']($args);
+                $fns = self::functions();
+                return call_user_func($fns['POWER'], $args);
             },
             'LOG10' => static function (array $args) {
                 return log10(self::toNumber($args[0]));
@@ -1669,6 +1672,6 @@ final class XlsxFormulaParser
     }
 
     private function value($sheet, $row, $col) {
-        return ($this->cell)($sheet, $row, $col);
+        return call_user_func($this->cell, $sheet, $row, $col);
     }
 }
