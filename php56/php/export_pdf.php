@@ -133,11 +133,8 @@ $pages = [];
 if ($scope === 'month') {
     $pages[] = $buildPage($yearBe, $singleMonth, $matCur);
 } else {
-    // Thai Fiscal Year order: Oct, Nov, Dec (year - 1) -> Jan..Sep (year)
-    foreach ([10, 11, 12] as $m) {
-        $pages[] = $buildPage($yearBe - 1, $m, $matPrev);
-    }
-    for ($m = 1; $m <= 9; $m++) {
+    // Render all 12 months (Jan..Dec) of the selected year only
+    for ($m = 1; $m <= 12; $m++) {
         $pages[] = $buildPage($yearBe, $m, $matCur);
     }
 }
@@ -322,13 +319,13 @@ function fmtPdfNum($v) {
     </div>
     <form method="get" class="pdf-toolbar__group">
       <input type="hidden" name="ws" value="<?= DataStorm::esc((string) $ws['id']) ?>">
-      <select name="year" onchange="this.form.submit()" aria-label="เลือกปีงบประมาณ">
+      <select name="year" onchange="this.form.submit()" aria-label="เลือกปี พ.ศ.">
         <?php foreach ($yearOptions as $y): ?>
-          <option value="<?= $y ?>" <?= $y === $yearBe ? 'selected' : '' ?>>ปีงบประมาณ <?= $y ?></option>
+          <option value="<?= $y ?>" <?= $y === $yearBe ? 'selected' : '' ?>>ปี พ.ศ. <?= $y ?></option>
         <?php endforeach; ?>
       </select>
       <select name="scope" onchange="this.form.submit()" aria-label="ขอบเขตหน้า">
-        <option value="fiscal" <?= $scope === 'fiscal' ? 'selected' : '' ?>>ครบปีงบฯ (12 หน้า · ต.ค.–ก.ย.)</option>
+        <option value="fiscal" <?= $scope === 'fiscal' ? 'selected' : '' ?>>ครบทั้งปี (12 หน้า · ม.ค.–ธ.ค.)</option>
         <option value="month" <?= $scope === 'month' ? 'selected' : '' ?>>เฉพาะเดือนเดียว (1 หน้า)</option>
       </select>
       <?php if ($scope === 'month'): ?>
@@ -347,7 +344,7 @@ function fmtPdfNum($v) {
       <section class="pdf-page">
         <header class="pdf-head">
           <h1><?= $isAritTemplate ? 'ข้อมูลสถิติการให้บริการ' : DataStorm::esc((string) $ws['name']) ?></h1>
-          <p><?= $isAritTemplate ? 'ของสำนักวิทยบริการและเทคโนโลยีสารสนเทศ มหาวิทยาลัยราชภัฏนครปฐม' : DataStorm::esc((string) ($ws['desc'] ?: 'รายงานสรุปสถิติประจำเดือน · DATASTORM')) ?></p>
+          <p><?= $isAritTemplate ? 'ของสำนักวิทยบริการและเทคโนโลยีสารสนเทศ มหาวิทยาลัยราชภัฏนครปฐม' : DataStorm::esc((string) ($ws['desc'] ?: 'รายงานสรุปสถิติประจำเดือน')) ?></p>
         </header>
 
         <table class="ita-tbl">
