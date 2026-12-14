@@ -192,6 +192,7 @@
   --ds-chart-grid: rgba(28, 28, 28, 0.07);
   --ds-chart-axis: rgba(28, 28, 28, 0.16);
 }
+
 /* ==========================================================================
    LIB-DataStorm · Base / reset
    ========================================================================== */
@@ -355,6 +356,7 @@ hr {
     scroll-behavior: auto !important;
   }
 }
+
 /* ==========================================================================
    LIB-DataStorm · Components
    Borderless by default — hierarchy comes from surfaces + elevation.
@@ -2479,43 +2481,121 @@ input[type="file"].ds-input::file-selector-button {
   background: var(--ds-border);
 }
 
-/* Card View Mode for To-Do List */
+/* Card View Mode for To-Do List (Enterprise Grid) */
 #todo-list.is-card-view .ita-group__body {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 0.75rem;
-  padding: 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0.85rem;
+  padding: 1rem;
+  background: var(--ds-surface-2);
 }
 #todo-list.is-card-view .ds-subfolder {
   grid-column: 1 / -1;
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: 0.75rem 0.85rem;
+}
+#todo-list.is-card-view .ds-subfolder__head {
+  padding: 0.2rem 0.25rem 0.45rem;
 }
 #todo-list.is-card-view .ds-subfolder__body {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 0.75rem;
-  padding-top: 0.35rem;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0.85rem;
+  margin: 0.35rem 0 0;
+  padding: 0.35rem 0 0;
+  border-left: none;
 }
 #todo-list.is-card-view .ds-subfolder__body > .ita-todo-item::before {
   display: none;
 }
 #todo-list.is-card-view .ita-todo-item {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 0.65rem;
-  padding: 0.9rem 1rem;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto;
+  align-items: start;
+  gap: 0.65rem 0.65rem;
+  padding: 1rem 1.05rem;
   border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-background);
+  border-top: 3px solid #ef4444;
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  min-width: 0;
+  box-sizing: border-box;
 }
-#todo-list.is-card-view .ita-todo-item__right,
-#todo-list.is-card-view .ita-todo-ctrl {
-  width: 100%;
+#todo-list.is-card-view .ita-todo-item:hover {
+  border-color: color-mix(in srgb, var(--ds-foreground) 22%, transparent);
+  border-top-color: #ef4444;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  background: var(--ds-surface-1);
+}
+#todo-list.is-card-view .ita-todo-item.is-done {
+  border-color: var(--ds-border);
+  border-top: 3px solid #22c55e;
+  background: color-mix(in srgb, #22c55e 2.5%, var(--ds-surface-1));
+}
+#todo-list.is-card-view .ita-todo-item.is-done:hover {
+  border-color: color-mix(in srgb, #22c55e 40%, var(--ds-border));
+  border-top-color: #22c55e;
+  background: color-mix(in srgb, #22c55e 4%, var(--ds-surface-1));
+}
+#todo-list.is-card-view .ita-todo-check {
+  grid-column: 1;
+  grid-row: 1;
+  margin-top: 0.1rem;
+}
+#todo-list.is-card-view .ita-todo-info {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  gap: 0.3rem;
+}
+#todo-list.is-card-view .ita-todo-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+#todo-list.is-card-view .ita-todo-stats {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--ds-foreground) 7%, transparent);
+  font-size: var(--ds-text-xs);
+  white-space: normal;
+}
+#todo-list.is-card-view .ita-todo-controls {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 0;
 }
 #todo-list.is-card-view .ita-todo-in {
-  flex: 1;
-  width: auto;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 2.35rem;
+}
+@media (max-width: 639px) {
+  #todo-list.is-card-view .ita-group__body,
+  #todo-list.is-card-view .ds-subfolder__body {
+    grid-template-columns: 1fr;
+    padding: 0.65rem;
+    gap: 0.65rem;
+  }
 }
 
 /* ---- Quiz Mode (Step-by-step Focus Input) ---- */
@@ -2611,6 +2691,7 @@ input[type="file"].ds-input::file-selector-button {
   border-top: 1px solid var(--ds-border);
   border-bottom: 1px solid var(--ds-border);
 }
+
 /* ==========================================================================
    LIB-DataStorm · charts & data-viz
    Flat (no shadows) — SVG charts for analysis and dashboards/presentations.
@@ -2769,6 +2850,7 @@ input[type="file"].ds-input::file-selector-button {
   .ds-stat__label { font-size: var(--ds-text-xs); }
   .ds-stat__value { font-size: var(--ds-text-2xl); }
 }
+
 /* ==========================================================================
    LIB-DataStorm · sheet (Excel-like grid)
    Flat — no shadows. Selection uses an accent outline.
@@ -3045,6 +3127,7 @@ input[type="file"].ds-input::file-selector-button {
   .ds-sheet__tools { flex-wrap: wrap; }
   .ds-sheet__tool { min-height: 2.25rem; }
 }
+
 /* ==========================================================================
    LIB-DataStorm · Utilities
    A small, predictable helper layer. Not a full Tailwind replacement.
