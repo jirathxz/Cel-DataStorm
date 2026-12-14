@@ -846,7 +846,7 @@ function fmtDisp(float|int $n): string
                         <div class="ita-todo-info">
                           <div class="ita-todo-title"><?= DataStorm::esc((string) $s['name']) ?></div>
                           <div class="ita-todo-sub">
-                            <span>หน่วย: <?= DataStorm::esc((string) $s['unit']) ?></span>
+                            <span class="ita-unit-badge">หน่วย: <?= DataStorm::esc((string) $s['unit']) ?></span>
                             <?php if ($isFormulaCard): ?>
                               <span style="font-family:var(--ds-font-mono);font-weight:600" data-todo-status-text>คำนวณอัตโนมัติ (<?= DataStorm::esc((string) ($r['formula_expr'] ?? '')) ?>)</span>
                             <?php endif; ?>
@@ -983,9 +983,9 @@ function fmtDisp(float|int $n): string
                         <strong style="font-size:var(--ds-text-sm)"><span class="ds-text-xs ds-text-muted" style="font-family:var(--ds-font-mono);margin-right:0.35rem"><?= $rowNum ?></span><?= DataStorm::esc((string) $s['name']) ?></strong>
                         <span class="ds-table__sub">
                           <?php if ($isFormulaRow): ?>
-                            <span style="font-family:var(--ds-font-mono);font-weight:600">fx <?= DataStorm::esc($formulaExpr) ?></span> · หน่วย: <?= DataStorm::esc((string) $s['unit']) ?>
+                            <span style="font-family:var(--ds-font-mono);font-weight:600">fx <?= DataStorm::esc($formulaExpr) ?></span> <span class="ita-unit-badge">หน่วย: <?= DataStorm::esc((string) $s['unit']) ?></span>
                           <?php else: ?>
-                            <?= DataStorm::esc((string) ($s['owner_name'] ?: 'ไม่ระบุผู้รับผิดชอบ')) ?> · หน่วย: <?= DataStorm::esc((string) $s['unit']) ?>
+                            <?= DataStorm::esc((string) ($s['owner_name'] ?: 'ไม่ระบุผู้รับผิดชอบ')) ?> <span class="ita-unit-badge">หน่วย: <?= DataStorm::esc((string) $s['unit']) ?></span>
                           <?php endif; ?>
                         </span>
                       </td>
@@ -1351,7 +1351,13 @@ function fmtDisp(float|int $n): string
         quizStage.querySelector('.ds-quiz__path span').textContent = pathStr;
         quizStage.querySelector('.ds-quiz__question').textContent = title;
         const metaEl = quizStage.querySelector('.ds-quiz__meta');
-        metaEl.textContent = 'หน่วย: ' + unit + (prevVal !== '' ? (' · เดือนก่อน: ' + Number(prevVal).toLocaleString('en-US')) : '') + ' · เดือนอื่นรวม: ' + Number(otherVal).toLocaleString('en-US');
+        metaEl.textContent = '';
+        const unitBadge = document.createElement('span');
+        unitBadge.className = 'ita-unit-badge';
+        unitBadge.textContent = 'หน่วย: ' + unit;
+        metaEl.appendChild(unitBadge);
+        const restMeta = (prevVal !== '' ? (' · เดือนก่อน: ' + Number(prevVal).toLocaleString('en-US')) : '') + ' · เดือนอื่นรวม: ' + Number(otherVal).toLocaleString('en-US');
+        metaEl.appendChild(document.createTextNode(restMeta));
 
         const qInput = document.getElementById('quiz-active-input');
         if (qInput && origInput) {

@@ -2481,6 +2481,23 @@ input[type="file"].ds-input::file-selector-button {
   background: var(--ds-border);
 }
 
+/* Prominent Unit Badge (for List, Card, Grid & Quiz) */
+.ita-unit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.14rem 0.58rem;
+  border-radius: var(--ds-radius-full);
+  background: color-mix(in srgb, var(--ds-primary) 10%, var(--ds-surface-1));
+  border: 1px solid color-mix(in srgb, var(--ds-primary) 26%, transparent);
+  color: var(--ds-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
 /* Card View Mode for To-Do List (Enterprise Grid) */
 #todo-list.is-card-view .ita-group__body {
   display: grid;
