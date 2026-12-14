@@ -2102,8 +2102,15 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                       <input class="ds-input ds-input--surface" id="ws_edit_desc" name="ws_desc" value="<?= DataStorm::esc((string) ($wsCurrent['desc'] ?? '')) ?>">
                     </div>
                     <div class="ds-field">
-                      <label class="ds-label" for="ws_deadline_day">วันปิดรับข้อมูลของเดือนถัดไป (1–28, 0 = ปิด)</label>
-                      <input class="ds-input ds-input--surface" id="ws_deadline_day" name="deadline_day" type="number" min="0" max="28" value="<?= (int) ($wsCurrent['deadline_day'] ?? 0) ?>">
+                      <label class="ds-label" for="ws_deadline_day">วันปิดรับข้อมูลประจำเดือน</label>
+                      <select class="ds-input ds-input--surface" id="ws_deadline_day" name="deadline_day">
+                        <?php $curDl = (int) ($wsCurrent['deadline_day'] ?? 0); ?>
+                        <option value="0" <?= $curDl === 0 ? 'selected' : '' ?>>ปิดการแจ้งเตือนวันปิดรับ</option>
+                        <?php for ($d = 1; $d <= 28; $d++): ?>
+                          <option value="<?= $d ?>" <?= $curDl === $d ? 'selected' : '' ?>>วันที่ <?= $d ?> ของเดือนถัดไป</option>
+                        <?php endfor; ?>
+                      </select>
+                      <span class="ds-text-xs ds-text-muted">กำหนดวันครบกำหนดส่งข้อมูลของเดือนถัดไป (เช่น สถิติเดือน ม.ค. ส่งภายในวันที่เลือกของเดือน ก.พ.) เพื่อแจ้งเตือนผู้ค้างส่งบน Dashboard และกล่องข้อความ</span>
                     </div>
                   </div>
                 </form>
@@ -2349,7 +2356,11 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                     </div>
                     <div class="ds-field">
                       <label class="ds-label" for="ws_new_file">ไฟล์เริ่มต้น (ไม่บังคับ)</label>
-                      <input class="ds-input ds-input--surface" id="ws_new_file" name="ws_source_file" type="file" accept=".xlsx,.csv,.tsv,.ods,.json">
+                      <label class="ds-file-pick" for="ws_new_file" id="ws-new-file-pick">
+                        <span class="ds-file-pick__icon"><?= DataStorm::icon('upload', ['size' => 'sm']) ?></span>
+                        <span class="ds-file-pick__text" id="ws-new-file-name">เลือกไฟล์ (.xlsx, .csv, .tsv, .ods, .json)</span>
+                        <input id="ws_new_file" name="ws_source_file" type="file" accept=".xlsx,.csv,.tsv,.ods,.json" style="display:none" onchange="var p=document.getElementById('ws-new-file-pick'),t=document.getElementById('ws-new-file-name');if(this.files&&this.files[0]){t.textContent=this.files[0].name;p.classList.add('is-selected');}else{t.textContent='เลือกไฟล์ (.xlsx, .csv, .tsv, .ods, .json)';p.classList.remove('is-selected');}">
+                      </label>
                     </div>
                   </div>
                 </form>
@@ -2358,7 +2369,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                   <div class="ds-bento-card__head">
                     <div>
                       <h2 class="ds-bento-card__title">รายการพื้นที่ทำงานทั้งหมด (<?= count($wsAll) ?>)</h2>
-                      <p class="ds-bento-card__sub" style="margin-top:0.2rem">แก้ไขชื่อ คำอธิบาย วันปิดรับข้อมูล สลับใช้งาน หรือลบพื้นที่ทำงานได้โดยตรง</p>
+                      <p class="ds-bento-card__sub" style="margin-top:0.2rem">แก้ไขชื่อ คำอธิบาย และวันปิดรับข้อมูล (นับจากวันที่ของเดือนถัดไป เพื่อใช้แสดงแถบเตือนและส่งแจ้งเตือนเข้ากล่องข้อความ)</p>
                     </div>
                   </div>
                   <div class="ds-stack" style="gap:0.75rem">
@@ -2367,12 +2378,14 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                         $wId = (string) $wsItem['id'];
                         $isCurWs = $wId === (string) $wsCurrent['id'];
                         $isDefWs = $wId === WorkspaceStore::DEFAULT_ID;
+                        $wDl = (int) ($wsItem['deadline_day'] ?? 0);
                       ?>
                       <div style="border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);padding:0.85rem 1rem">
-                        <div class="ds-row ds-justify-between ds-wrap ds-gap-2" style="margin-bottom:0.6rem">
+                        <div class="ds-row ds-justify-between ds-wrap ds-gap-2" style="margin-bottom:0.65rem">
                           <div class="ds-row ds-gap-2 ds-wrap">
                             <strong><?= DataStorm::esc((string) $wsItem['name']) ?></strong>
                             <span class="ds-text-xs ds-text-muted" style="font-family:var(--ds-font-mono)"><?= DataStorm::esc($wId) ?></span>
+                            <span class="ds-owner-pill"><?= $wDl > 0 ? ('ปิดรับวันที่ ' . $wDl . ' ของเดือนถัดไป') : 'ไม่กำหนดวันปิดรับ' ?></span>
                             <?php if ($isDefWs): ?>
                               <span class="ds-owner-pill">หลัก</span>
                             <?php endif; ?>
@@ -2395,7 +2408,7 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                             <?php endif; ?>
                           </div>
                         </div>
-                        <form method="post" style="display:grid;grid-template-columns:1.2fr 1.6fr 120px auto;gap:0.6rem;align-items:end">
+                        <form method="post" class="ds-ws-crud-grid">
                           <input type="hidden" name="csrf" value="<?= DataStorm::esc($csrf) ?>">
                           <input type="hidden" name="action" value="update_workspace_item">
                           <input type="hidden" name="ws_id" value="<?= DataStorm::esc($wId) ?>">
@@ -2406,11 +2419,16 @@ $initials = mb_strtoupper(mb_substr((string) $user['name'], 0, 1));
                           </div>
                           <div class="ds-field" style="margin:0">
                             <label class="ds-label">คำอธิบาย</label>
-                            <input class="ds-input ds-input--surface" name="ws_desc" value="<?= DataStorm::esc((string) ($wsItem['desc'] ?? '')) ?>">
+                            <input class="ds-input ds-input--surface" name="ws_desc" value="<?= DataStorm::esc((string) ($wsItem['desc'] ?? '')) ?>" placeholder="รายละเอียดพื้นที่ทำงาน">
                           </div>
                           <div class="ds-field" style="margin:0">
-                            <label class="ds-label">วันปิดรับ (0–28)</label>
-                            <input class="ds-input ds-input--surface" name="deadline_day" type="number" min="0" max="28" value="<?= (int) ($wsItem['deadline_day'] ?? 0) ?>">
+                            <label class="ds-label">กำหนดวันปิดรับข้อมูล</label>
+                            <select class="ds-input ds-input--surface" name="deadline_day">
+                              <option value="0" <?= $wDl === 0 ? 'selected' : '' ?>>ปิดการแจ้งเตือนวันปิดรับ</option>
+                              <?php for ($d = 1; $d <= 28; $d++): ?>
+                                <option value="<?= $d ?>" <?= $wDl === $d ? 'selected' : '' ?>>วันที่ <?= $d ?> ของเดือนถัดไป</option>
+                              <?php endfor; ?>
+                            </select>
                           </div>
                           <button type="submit" class="ds-btn ds-btn--primary ds-btn--sm"><?= DataStorm::icon('check', ['size' => 'sm']) ?> บันทึก</button>
                         </form>

@@ -2340,6 +2340,64 @@ hr {
   color: var(--ds-foreground);
   text-decoration: none;
 }
+
+/* ---- Sleek File Picker & Workspace CRUD Grid ---- */
+input[type="file"].ds-input::file-selector-button {
+  margin-right: 0.65rem;
+  padding: 0.28rem 0.65rem;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-background);
+  color: var(--ds-foreground);
+  font-size: var(--ds-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.ds-file-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px dashed var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-2, var(--ds-background));
+  color: var(--ds-foreground);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.ds-file-pick:hover {
+  border-color: var(--ds-foreground);
+}
+.ds-file-pick__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ds-muted-foreground);
+  flex-shrink: 0;
+}
+.ds-file-pick__text {
+  font-size: var(--ds-text-xs);
+  color: var(--ds-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-file-pick.is-selected .ds-file-pick__text {
+  color: var(--ds-foreground);
+  font-weight: 500;
+}
+.ds-ws-crud-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1.4fr 1.25fr auto;
+  gap: 0.65rem;
+  align-items: end;
+}
+@media (max-width: 768px) {
+  .ds-ws-crud-grid {
+    grid-template-columns: 1fr;
+  }
+}
 /* ==========================================================================
    LIB-DataStorm · charts & data-viz
    Flat (no shadows) — SVG charts for analysis and dashboards/presentations.
